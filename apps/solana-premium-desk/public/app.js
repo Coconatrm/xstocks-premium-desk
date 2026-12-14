@@ -1,0 +1,333 @@
+// The desk's page: reads /api/board and draws it. No framework. Every text from the API is set as textContent.
+
+const $ = (s, el = document) => el.querySelector(s)
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e }
+const usd = (x, d = 2) => x == null ? 'n/a' : '$' + Number(x).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d })
+const depth = (x) => x == null ? 'n/a' : x >= 1e6 ? '$' + (x / 1e6).toFixed(2) + 'M' : x >= 1e3 ? '$' + Math.round(x / 1e3) + 'k' : '$' + Math.round(x)
+const pct = (x) => x == null ? 'n/a' : (x > 0 ? '+' : '') + x.toFixed(2) + '%'
+const ago = (s) => s == null ? '' : s < 90 ? `${s}s ago` : s < 5400 ? `${Math.round(s / 60)} min ago` : s < 172800 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} d ago`
+
+let board = null
+let quoteAgeTimer = null
+let premiumSort = 'reliable'
+// Default order: rows whose headline premium a trader could act on come first (no thin or idle pool, pools agree,
+// no red flag other than a closed market), then the rest; by absolute premium inside each group.
+const NOISY = new Set(['thin_pool', 'pool_inactive', 'pools_disagree'])
+const noisy = (r) => r.flags.some((f) => NOISY.has(f.code) || (f.level === 'red' && f.code !== 'market_not_regular'))
+const SORT_LABEL = { reliable: 'reliable first', absolute: '|absolute|', high: 'high to low', low: 'low to high' }
+
+const themeButton = $('#theme-toggle')
+const themeOrder = ['system', 'light', 'dark']
+function currentTheme () {
+  try { const value = localStorage.getItem('theme'); return themeOrder.includes(value) ? value : 'system' } catch { return 'system' }
+}
+function applyThemeChoice (value) {
+  if (value === 'system') document.documentElement.removeAttribute('data-theme')
+  else document.documentElement.dataset.theme = value
+  themeButton.textContent = 'Theme: ' + value
+  try { localStorage.setItem('theme', value) } catch {}
+}
+themeButton.textContent = 'Theme: ' + currentTheme()
+themeButton.addEventListener('click', () => {
+  const next = themeOrder[(themeOrder.indexOf(currentTheme()) + 1) % themeOrder.length]
+  applyThemeChoice(next)
+})
+
+const SHORT = {
+  not_on_issuer_list: 'not issuer\'s', issuer_halted: 'halted', mint_paused: 'paused', no_reference: 'no share price', no_multiplier: 'no multiplier',
+  market_not_regular: 'market', reference_stale: 'old quote', reference_carried: 'held quote', no_deep_pool: 'no deep pool', thin_pool: 'thin',
+  pool_inactive: 'no trades 24h', pools_disagree: 'pools disagree', multiplier_change_pending: 'multiplier change', multiplier_mismatch: 'multiplier mismatch',
+  permanent_delegate: 'issuer delegate', pools_unavailable: 'no pool data', mint_unknown: 'mint unknown', issuer_status_unknown: 'issuer status unknown', issuer_list_stale: 'issuer list stale',
+}
+
+function chip (f, row) {
+  let text = SHORT[f.code] || f.code
+  if (f.code === 'market_not_regular' && row.session) text = row.session.session === 'closed' ? 'market closed' : row.session.session === 'unknown' ? 'session unknown' : row.session.session
+  const c = el('span', 'chip ' + f.level, text)
+  c.title = f.text
+  return c
+}
+
+function drawSession (b) {
+  const s = $('#session')
+  if (!b?.session) { s.textContent = ''; return }
+  const { session, reason } = b.session
+  s.className = 'session ' + (session === 'regular' ? 'ok' : session === 'closed' || session === 'unknown' ? 'red' : 'amber')
+  s.textContent = session === 'regular' ? 'US market open: premiums are against a live share price'
+    : session === 'closed' ? `US market closed (${reason}): premiums are against a held price`
+      : session === 'unknown' ? 'market session unknown for this listing'
+        : `US market ${session}: the share price moves on thin volume`
+}
+
+function drawBoard () {
+  const tbody = $('#board tbody')
+  tbody.replaceChildren()
+  if (!board?.rows) { $('#empty').hidden = false; return }
+  $('#empty').hidden = true
+  $('#stale-banner').hidden = board.stale !== true
+  drawSession(board)
+  const hideRed = $('#hide-red').checked, onlyDeep = $('#only-deep').checked
+  const rows = [...board.rows].sort((a, b) => {
+    const av = a.headline?.premium_pct
+    const bv = b.headline?.premium_pct
+    if (av == null && bv == null) return 0
+    if (av == null) return 1
+    if (bv == null) return -1
+    if (premiumSort === 'reliable' && noisy(a) !== noisy(b)) return noisy(a) ? 1 : -1
+    return premiumSort === 'absolute' || premiumSort === 'reliable' ? Math.abs(bv) - Math.abs(av) : premiumSort === 'high' ? bv - av : av - bv
+  })
+  let shown = 0
+  for (const r of rows) {
+    if (hideRed && r.flags.some((f) => f.level === 'red' && f.code !== 'market_not_regular')) continue
+    if (onlyDeep && !r.headline) continue
+    shown++
+    const tr = el('tr')
+    tr.tabIndex = 0
+    const t = el('td'); t.dataset.label = 'Token'; t.append(el('div', 'sym', r.symbol), el('div', 'name', r.name || ''))
+    const pp = el('td', 'num', r.headline ? usd(r.headline.price_usd) : 'n/a'); pp.dataset.label = 'Pool price'
+    const sh = el('td', 'num'); sh.dataset.label = 'Share x multiplier'
+    if (r.reference) {
+      sh.append(document.createTextNode(r.multiplier == null ? 'n/a' : usd(r.reference.price * r.multiplier)))
+      sh.append(el('span', 'age', `${r.multiplier == null ? 'n/a' : 'x' + r.multiplier.toFixed(4)}, ${r.reference.carried ? 'last close, ' : ''}quote ${ago(r.reference.age_s)} at refresh`))
+    } else sh.textContent = 'n/a'
+    const pr = el('td', 'num premium-cell'); pr.dataset.label = 'Premium'
+    const p = r.headline?.premium_pct
+    if (p != null) {
+      const bar = el('span', 'premium-bar ' + (p > 0 ? 'pos' : p < 0 ? 'neg' : ''))
+      bar.style.setProperty('--bar-size', Math.min(100, Math.abs(p) * 5) + '%')
+      pr.append(bar)
+    }
+    // A closed market alone is not a reason to distrust the number: it is priced against the last close and says so.
+    const otherRed = r.flags.some((f) => f.level === 'red' && f.code !== 'market_not_regular')
+    const held = !otherRed && r.worst === 'red'
+    const span = el('span', 'prem ' + (p > 0 ? 'pos' : p < 0 ? 'neg' : '') + (otherRed ? ' distrust' : held ? ' held' : ''), pct(p))
+    if (otherRed) span.title = 'A red flag on this row: read the flags before this number.'
+    else if (held) span.title = 'US market closed: this premium is against the last session close.'
+    pr.append(span)
+    const dp = el('td', 'num', r.headline ? depth(r.headline.liquidity_usd) : 'n/a'); dp.dataset.label = 'Pool depth'
+    const rk = el('td'); rk.dataset.label = 'Flags'; const chips = el('div', 'chips')
+    const flags = r.flags.filter((f) => f.level !== 'info')
+    if (!flags.length) chips.append(el('span', 'chip ok', 'clear'))
+    for (const f of flags.slice(0, 4)) chips.append(chip(f, r))
+    if (flags.length > 4) chips.append(el('span', 'chip info', `+${flags.length - 4}`))
+    rk.append(chips)
+    tr.append(t, pp, sh, pr, dp, rk)
+    const open = () => openDetail(r)
+    tr.addEventListener('click', open)
+    tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') open() })
+    tbody.append(tr)
+  }
+  const builtAt = new Date(board.refreshed_at)
+  const ageS = Math.max(0, Math.round((Date.now() - builtAt.getTime()) / 1000))
+  const builtTime = ageS > 20 * 3600
+    ? builtAt.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+    : builtAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  $('#meta').textContent = `${shown} of ${board.rows.length} tokens. Built at ${builtTime}. CoinGecko plan: ${board.plan}.`
+  $('#board-age').textContent = board.restored
+    ? `Board built at ${builtTime}, ${ago(ageS)} (restored after a restart; refreshing)`
+    : `Board: ${ago(ageS)}`
+  drawLegend(board.rows)
+}
+
+function drawLegend (rows) {
+  const legend = $('#flag-legend')
+  legend.replaceChildren(el('strong', null, 'Flags:'))
+  const flags = new Map()
+  for (const row of rows) for (const flag of row.flags || []) if (!flags.has(flag.code)) flags.set(flag.code, flag)
+  if (!flags.size) { legend.append(el('span', 'legend-copy', 'clear: no current warning')); return }
+  for (const flag of flags.values()) {
+    const item = el('span', 'legend-item')
+    item.append(chip(flag, {}), el('span', 'legend-copy', flag.text))
+    legend.append(item)
+  }
+}
+
+function openDetail (r) {
+  if (quoteAgeTimer) { clearInterval(quoteAgeTimer); quoteAgeTimer = null }
+  const body = $('#detail-body')
+  body.replaceChildren()
+  body.append(el('h2', null, `${r.symbol} ${r.name ? '(' + r.name + ')' : ''}`))
+  body.append(el('div', 'muted', r.mint))
+
+  body.append(el('h3', null, 'Flags'))
+  if (!r.flags.length) body.append(el('div', 'flag info', 'No flag on this token right now.'))
+  for (const f of r.flags) body.append(el('div', 'flag ' + f.level, f.text))
+
+  body.append(el('h3', null, 'Numbers'))
+  const kv = el('dl', 'kv')
+  const add = (k, v) => kv.append(el('dt', null, k), el('dd', null, v))
+  add('Premium (deepest pool)', pct(r.headline?.premium_pct))
+  add(r.reference?.source === 'alpaca_last_close' ? 'Share price (last close)' : 'Share price (issuer)', r.reference ? `${usd(r.reference.price)} ${r.reference.carried ? (r.reference.source === 'alpaca_last_close' ? '(last close of the last session, Alpaca)' : '(held from the last session)') : ''}, ${ago(r.reference.age_s)}` : `none (${r.reference_reason || 'n/a'})`)
+  add('Multiplier', r.multiplier != null ? String(r.multiplier) : 'none')
+  add('CoinGecko price (all venues)', r.coingecko?.price_usd != null ? usd(r.coingecko.price_usd) : 'n/a')
+  add('Issuer trading period', r.issuer_state ? `${r.issuer_state.period}${r.issuer_state.open_now ? ', open' : ', closed'}` : 'not on the issuer\'s list')
+  body.append(kv)
+  body.append(el('div', 'attr', 'Price data by CoinGecko; share quote and multiplier from Backed.'))
+
+  body.append(el('h3', null, 'Cost to trade now'))
+  const quoteBox = el('div', 'quote-box')
+  const quoteControls = el('div', 'quote-controls')
+  const quoteOut = el('div', 'muted', 'Choose a size and side for a current Jupiter quote.')
+  let quoteSize = 1000
+  let quoteSide = 'buy'
+  const sizeButtons = [1000, 10000].map((size) => {
+    const button = el('button', 'btn quote-choice', '$' + size.toLocaleString('en-US'))
+    button.dataset.value = String(size)
+    button.addEventListener('click', () => { quoteSize = size; updateChoices(); loadQuote() })
+    return button
+  })
+  const sideButtons = ['buy', 'sell'].map((side) => {
+    const button = el('button', 'btn quote-choice', side[0].toUpperCase() + side.slice(1))
+    button.dataset.value = side
+    button.addEventListener('click', () => { quoteSide = side; updateChoices(); loadQuote() })
+    return button
+  })
+  function updateChoices () {
+    for (const button of sizeButtons) button.setAttribute('aria-pressed', String(Number(button.dataset.value) === quoteSize))
+    for (const button of sideButtons) button.setAttribute('aria-pressed', String(button.dataset.value === quoteSide))
+  }
+  async function loadQuote () {
+    for (const button of [...sizeButtons, ...sideButtons]) button.disabled = true
+    quoteOut.textContent = 'Getting a Jupiter quote...'
+    try {
+      const params = new URLSearchParams({ mint: r.mint, side: quoteSide, size_usd: String(quoteSize) })
+      const j = await fetch('/api/quote?' + params).then((response) => response.json())
+      quoteOut.replaceChildren()
+      if (!j.ok) { quoteOut.append(el('div', 'flag amber', 'Quote unavailable: ' + (j.error || 'error'))); return }
+      const values = el('dl', 'kv')
+      const addQuote = (key, value) => values.append(el('dt', null, key), el('dd', null, value))
+      addQuote('Jupiter price', usd(j.exec_price_usd, 4))
+      addQuote('Cost versus pool', pct(j.cost_vs_pool_pct))
+      addQuote('Premium or discount left', pct(j.premium_after_cost_pct))
+      if (j.note) quoteOut.append(el('div', 'flag amber', j.note))
+      if (j.route_labels?.length) addQuote('Route', j.route_labels.join(', '))
+      addQuote('Board refreshed', j.board_refreshed_at ? `${ago(Math.max(0, Math.round((Date.now() - Date.parse(j.board_refreshed_at)) / 1000)))} (${new Date(j.board_refreshed_at).toLocaleString()})` : 'n/a')
+      addQuote('Reference', `${j.reference_age_s == null ? 'age n/a' : ago(j.reference_age_s)}${j.reference_carried ? ', carried from the last session' : ''}`)
+      addQuote('Worst flag', j.worst_flag || 'n/a')
+      quoteOut.append(values)
+      quoteOut.append(el('div', 'attr', 'Jupiter quote, nothing is signed or sent'))
+      const fetched = Date.parse(j.fetched_at)
+      const ageLine = el('div', 'attr')
+      quoteOut.append(ageLine)
+      const updateAge = () => {
+        const ageS = Number.isFinite(fetched) ? Math.max(0, Math.round((Date.now() - fetched) / 1000)) : null
+        ageLine.textContent = `Quote age: ${ageS == null ? 'n/a' : ago(ageS)}`
+        const stale = ageS != null && ageS > 30
+        quoteBox.classList.toggle('stale', stale)
+        if (stale) ageLine.textContent += ' - stale'
+      }
+      updateAge()
+      if (quoteAgeTimer) clearInterval(quoteAgeTimer)
+      quoteAgeTimer = setInterval(updateAge, 1000)
+    } catch (_) {
+      quoteOut.textContent = 'Quote failed.'
+    } finally {
+      for (const button of [...sizeButtons, ...sideButtons]) button.disabled = false
+    }
+  }
+  quoteControls.append(...sizeButtons, ...sideButtons)
+  quoteBox.append(quoteControls, quoteOut)
+  body.append(quoteBox)
+  updateChoices()
+  loadQuote()
+
+  body.append(el('h3', null, 'Pools'))
+  const t = el('table', 'mini')
+  t.append((() => { const h = el('thead'); const tr = el('tr'); for (const x of ['Pool', 'Against', 'Price', 'Premium', 'Depth', 'Trades 24h']) tr.append(el('th', x === 'Pool' || x === 'Against' ? '' : 'num', x)); h.append(tr); return h })())
+  const tb = el('tbody')
+  for (const p of r.pools.slice(0, 12)) {
+    const tr = el('tr')
+    const a = el('a', null, p.dex || 'pool'); a.href = `https://www.geckoterminal.com/solana/pools/${encodeURIComponent(p.pool)}`; a.target = '_blank'; a.rel = 'noopener'
+    const c0 = el('td'); c0.append(a)
+    tr.append(c0, el('td', null, p.other_symbol || 'other token'), el('td', 'num', usd(p.price_usd)), el('td', 'num', p.dollar_pool ? pct(p.premium_pct) : 'n/a'), el('td', 'num', depth(p.liquidity_usd)), el('td', 'num', p.tx_h24 ?? 'n/a'))
+    tb.append(tr)
+  }
+  t.append(tb)
+  body.append(t)
+  body.append(el('div', 'attr', 'On-chain data by GeckoTerminal. Only pools against a dollar stable or SOL with $10k or more count toward the premium.'))
+
+  body.append(el('h3', null, 'Look-alikes'))
+  const out = el('div', 'muted', 'Tokens on Solana trading under this symbol with another mint.')
+  const btn = el('button', 'btn', `Search pools for ${r.symbol}`)
+  btn.addEventListener('click', async () => {
+    btn.disabled = true; out.textContent = 'Searching CoinGecko onchain pools...'
+    try {
+      const j = await fetch('/api/lookalikes?symbol=' + encodeURIComponent(r.symbol)).then((x) => x.json())
+      if (!j.ok) { out.textContent = 'CoinGecko did not answer: ' + (j.error || 'error'); return }
+      out.replaceChildren()
+      if (!j.lookalikes.length) out.append(el('div', 'flag info', 'No other mint found trading under this symbol in the pools CoinGecko returned.'))
+      for (const x of j.lookalikes) out.append(el('div', 'flag red', `${x.mint}: ${x.pools} pool(s), ${depth(x.liquidity_usd)}. Not the issuer's mint.`))
+      out.append(el('div', 'attr', 'Source: GeckoTerminal pool search; identity from the issuer\'s list.'))
+    } catch (_) { out.textContent = 'Search failed.' } finally { btn.disabled = false }
+  })
+  body.append(btn, out)
+
+  body.append(el('h3', null, 'Backtest: buy at a discount, exit when it closes'))
+  const bout = el('div', 'muted', 'The history window is split into two halves and both are shown. Nothing is fitted or picked. The venue is the deepest dollar pool above the floor; pools under the floor are named as left out. Costs are assumptions: a fee per side and an impact model. Cost to trade now shows the real cost today.')
+  const bbtn = el('button', 'btn', 'Run on history')
+  bbtn.addEventListener('click', async () => {
+    bbtn.disabled = true; bout.textContent = 'Fetching pool candles from CoinGecko and share bars from Alpaca...'
+    try {
+      const j = await fetch('/api/backtest?mint=' + encodeURIComponent(r.mint)).then((x) => x.json())
+      bout.replaceChildren()
+      if (!j.ok) { bout.append(el('div', 'flag amber', j.note || ('Backtest unavailable: ' + (j.error || 'error')))); return }
+      drawBacktest(bout, j)
+    } catch (_) { bout.textContent = 'Backtest failed.' } finally { bbtn.disabled = false }
+  })
+  body.append(bbtn, bout)
+  $('#detail').hidden = false
+}
+
+function drawBacktest (box, j) {
+  const nyTime = (s) => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(s * 1000))
+  box.append(el('div', 'attr', `Window ${nyTime(j.window.from)} to ${nyTime(j.window.to)}, split at ${nyTime(j.window.split_at)} (America/New_York). Order $${j.assumptions.size_usd}, pool fee ${j.assumptions.fee_pct_per_side}% a side (assumed), price impact ${j.assumptions.impact}. Max hold ${j.assumptions.max_hold_h} h. Fills one hour after each signal.`))
+  const t = el('table', 'mini')
+  const h = el('tr')
+  for (const x of ['Enter at', 'Exit at', 'Half', 'Trades', 'Median before costs', 'Median return', 'Worst', 'Median premium closed', 'Pool died']) h.append(el('th', x.startsWith('Enter') || x.startsWith('Exit') || x === 'Half' ? '' : 'num', x))
+  const th = el('thead'); th.append(h); t.append(th)
+  const tb = el('tbody')
+  for (const c of j.cells) {
+    for (const [name, s] of [['1st', c.first_half], ['2nd', c.second_half]]) {
+      const tr = el('tr')
+      tr.append(el('td', null, name === '1st' ? `-${c.entry_pct}%` : ''), el('td', null, name === '1st' ? (c.exit === 'par' ? 'par' : `-${c.entry_pct / 2}%`) : ''), el('td', null, name),
+        el('td', 'num', String(s.trades)), el('td', 'num', s.trades ? pct(s.median_gross_return_pct) : 'n/a'), el('td', 'num', s.trades ? pct(s.median_return_pct) : 'n/a'), el('td', 'num', s.trades ? pct(s.worst_return_pct) : 'n/a'),
+        el('td', 'num', s.trades ? (s.median_premium_captured_pts > 0 ? '+' : '') + s.median_premium_captured_pts.toFixed(2) + ' pts' : 'n/a'), el('td', 'num', String(s.died)))
+      tb.append(tr)
+    }
+  }
+  t.append(tb)
+  box.append(t)
+  const v = j.venue
+  const under = (j.excluded || []).filter((x) => x.why === 'under_floor').length
+  const shallower = (j.excluded || []).filter((x) => x.why === 'not_deepest').length
+  box.append(el('div', 'attr', v
+    ? `Venue: ${v.dex} (${depth(v.depth_usd)} today, ${v.hours} h, cost ${v.cost_per_side_pct}% a side). Left out: ${under} pool(s) under the $${j.min_depth_usd} floor, ${shallower} shallower pool(s) above it.`
+    : 'No pool at or above the floor: nothing to trade.'))
+  for (const n of j.notes || []) box.append(el('div', 'attr', n))
+  box.append(el('div', 'flag info', 'A return includes the share\'s own move while the position was open; "premium closed" is the part that came from the premium. Past hours are not a forecast. Not advice.'))
+  box.append(el('div', 'attr', 'Pool candles: GeckoTerminal (CoinGecko onchain). Share bars: Alpaca. Multipliers: Backed.'))
+}
+
+const closeDetail = () => { $('#detail').hidden = true; if (quoteAgeTimer) { clearInterval(quoteAgeTimer); quoteAgeTimer = null } }
+$('#detail .close').addEventListener('click', closeDetail)
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDetail() })
+for (const id of ['#hide-red', '#only-deep']) $(id).addEventListener('change', drawBoard)
+$('#premium-sort').addEventListener('click', () => {
+  premiumSort = { reliable: 'absolute', absolute: 'high', high: 'low', low: 'reliable' }[premiumSort]
+  $('#sort-mark').textContent = SORT_LABEL[premiumSort]
+  drawBoard()
+})
+for (const b of document.querySelectorAll('.tabs button')) {
+  b.addEventListener('click', () => {
+    for (const x of document.querySelectorAll('.tabs button')) x.setAttribute('aria-selected', String(x === b))
+    $('#board-tab').hidden = b.dataset.tab !== 'board'
+    $('#method-tab').hidden = b.dataset.tab !== 'method'
+  })
+}
+
+async function load () {
+  try { const j = await fetch('/api/board').then((x) => x.json()); if (j.rows) board = j } catch (_) {}
+  drawBoard()
+}
+load()
+setInterval(load, 60e3)

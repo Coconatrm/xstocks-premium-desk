@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>xStocks Premium Desk</title>
+<meta name="description" content="Premium or discount of tokenized stocks in their Solana pools against the issuer's share price, with the risk next to every number.">
+<script src="/theme.js"></script>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <span class="mark" aria-hidden="true"></span>
+    <div>
+      <h1>xStocks Premium Desk</h1>
+      <p class="sub">What a tokenized stock costs in its Solana pools against the share it stands for, and what could make that number wrong.</p>
+    </div>
+  </div>
+  <div class="header-tools">
+    <a class="product-link" href="https://agentward.trade/">Agent Ward</a>
+    <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Change colour theme">Theme: system</button>
+  </div>
+</header>
+
+<div class="status-line" aria-live="polite">
+  <span>Solana pool premium over issuer share price x multiplier.</span>
+  <span id="session" class="session"></span>
+  <span id="board-age" class="board-age">Board: loading</span>
+</div>
+
+<nav class="tabs" role="tablist">
+  <button role="tab" aria-selected="true" data-tab="board">Board</button>
+  <button role="tab" aria-selected="false" data-tab="method">How to read it</button>
+</nav>
+
+<main>
+  <div id="stale-banner" class="stale-banner" hidden>The board refresh failed. Showing the last successful board.</div>
+  <section id="board-tab">
+    <div class="toolbar">
+      <label class="chk"><input type="checkbox" id="hide-red"> Hide rows with a red flag</label>
+      <label class="chk"><input type="checkbox" id="only-deep" checked> Only tokens with a pool over $10k</label>
+      <span id="meta" class="meta"></span>
+    </div>
+    <div class="table-wrap">
+      <table id="board">
+        <thead>
+          <tr>
+            <th>Token</th>
+            <th class="num">Pool price<span class="src">GeckoTerminal</span></th>
+            <th class="num">Share x multiplier<span class="src">issuer (Backed)</span></th>
+            <th class="num premium-heading"><button id="premium-sort" type="button" title="Change premium sort: reliable first (no thin, idle or disagreeing pools, by absolute premium), absolute, high to low, low to high">Premium <span id="sort-mark">reliable first</span></button></th>
+            <th class="num">Pool depth<span class="src">GeckoTerminal</span></th>
+            <th>Risk</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div id="flag-legend" class="flag-legend" aria-label="Flag legend"></div>
+    <p id="empty" class="empty" hidden>Loading the first board. Keyless, this takes a few minutes; with a CoinGecko key, under a minute.</p>
+  </section>
+
+  <section id="method-tab" hidden>
+    <div class="prose">
+      <h2>What the premium is</h2>
+      <p><code>premium = pool price of one token / (share price x multiplier) - 1</code></p>
+      <p>The pool price is CoinGecko's onchain price of the token in its deepest Solana pool against a dollar stable or SOL,
+        holding at least $10,000. The share price is the issuer's own quote (Backed, the xStocks issuer), with the time the issuer stamped on it.
+        The multiplier is how many shares one token stands for: dividends move it, and the issuer publishes it. It is cross-checked against the
+        Token-2022 mint on Solana, which carries the same number. CoinGecko prices one raw token, so the multiplier is applied; leaving it out shows
+        a dividend payer at a "premium" that is pure arithmetic.</p>
+      <h2>What the colours mean</h2>
+      <ul>
+        <li><span class="chip red">red</span> the number cannot be trusted as a trading price: the mint is not on the issuer's list, the US market is closed
+          (the share price is held from the last session), there is no pool deep enough, the issuer halted the token, or a multiplier is missing.</li>
+        <li><span class="chip amber">amber</span> read with care: thin pool, after-hours, deep pools that disagree, a multiplier change announced, an old quote.</li>
+        <li><span class="chip info">info</span> disclosed facts, such as the issuer's permanent delegate on the mint.</li>
+      </ul>
+      <h2>How the backtest is shown</h2>
+      <p>The history window is split into two halves and both are shown. Nothing is fitted or picked. The venue is the deepest
+        dollar pool above the floor, and pools under the floor are named as left out. Trading costs are assumptions: a fee per side
+        and an impact model. The Cost to trade now box shows the real cost today from a current Jupiter quote.</p>
+      <h2>What this is not</h2>
+      <p>Not advice and not a signal to trade. A premium can persist, a pool can be drained, and a weekend price is measured against Friday's close.
+        Nothing here sends a transaction.</p>
+    </div>
+  </section>
+
+  <aside id="detail" class="detail" hidden aria-label="Token detail">
+    <button class="close" aria-label="Close">x</button>
+    <div id="detail-body"></div>
+  </aside>
+</main>
+
+<footer class="foot">
+  <span>On-chain data by <a href="https://www.geckoterminal.com" target="_blank" rel="noopener">GeckoTerminal</a> and
+    price data by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko</a>.
+    Share quotes and multipliers from the issuer, <a href="https://api.backed.fi/api-docs/" target="_blank" rel="noopener">Backed</a>.
+    Mint state from Solana.</span>
+  <span class="muted">Not investment advice.</span>
+</footer>
+<script src="app.js" type="module"></script>
+</body>
+</html>
