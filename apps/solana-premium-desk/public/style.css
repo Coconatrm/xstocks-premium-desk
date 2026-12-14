@@ -157,3 +157,5 @@ tbody tr:last-child td { border-bottom: 0; }
 .headline strong { font-weight: 700; }
 .bt-verdict { margin: 4px 0 10px; font-size: 15px; font-weight: 700; line-height: 1.4; }
 @media (max-width: 720px) { .headline { padding: 10px 14px; font-size: 14px; } }
+
+.not-found { max-width: 40rem; margin: 15vh auto; padding: 0 20px; }

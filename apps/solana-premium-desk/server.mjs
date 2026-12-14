@@ -45,6 +45,9 @@ const STATIC_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; fon
 const STATIC_FILES = new Set(['index.html', 'style.css', 'app.js', 'theme.js', 'plain.js', 'favicon.svg', 'og.jpg', 'fonts/martian-mono-latin.woff2'])
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.woff2': 'font/woff2' }
+// A person who mistypes an address gets a page with a way back; an API client still gets JSON.
+const NOT_FOUND_HTML = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Not found: xStocks Premium Desk</title><link rel="stylesheet" href="/style.css"></head><body><main class="not-found"><h1>Nothing here</h1><p>This address is not a page of xStocks Premium Desk.</p><p><a href="/">Go to xStocks Premium Desk</a></p></main></body></html>'
+const wantsHtml = (req, pathname) => !pathname.startsWith('/api/') && /text\/html/.test(req.headers.accept || '')
 const send = (res, code, body, type = 'application/json; charset=utf-8', headers = {}) => {
   res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...headers })
   res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body))
@@ -253,7 +256,7 @@ export function createHttpServer ({ desk, backtester, cg, jupiter, reference = n
         return send(res, 200, await backtester.run({ mint: row.mint, symbol: row.symbol, ticker: row.ticker, multiplier: row.multiplier }))
       }
       const rel = url.pathname === '/' ? 'index.html' : url.pathname === '/favicon.ico' ? 'favicon.svg' : url.pathname.slice(1)
-      if (!STATIC_FILES.has(rel)) return send(res, 404, { error: 'not_found' })
+      if (!STATIC_FILES.has(rel)) return wantsHtml(req, url.pathname) ? send(res, 404, NOT_FOUND_HTML, 'text/html; charset=utf-8', { 'content-security-policy': STATIC_CSP }) : send(res, 404, { error: 'not_found' })
       const file = path.normalize(path.join(publicDir, rel))
       if (!file.startsWith(publicDir + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return send(res, 404, { error: 'not_found' })
       // The page names its script and stylesheet with a content hash, so no cache can pair new HTML with old assets.

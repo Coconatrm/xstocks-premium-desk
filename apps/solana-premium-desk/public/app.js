@@ -175,7 +175,7 @@ function openDetail (r) {
   body.append(el('h3', null, 'Numbers'))
   const kv = el('dl', 'kv')
   const add = (k, v) => kv.append(el('dt', null, k), el('dd', null, v))
-  add('Premium (deepest pool)', pct(r.headline?.premium_pct))
+  add('Premium (active pool)', pct(r.headline?.premium_pct))
   add(r.reference?.source === 'alpaca_last_close' ? 'Share price (last close)' : 'Share price (issuer)', r.reference ? `${usd(r.reference.price)}${r.reference.carried ? (r.reference.source === 'alpaca_last_close' ? ' (last close of the last session, Alpaca)' : ' (held from the last session)') : ''}, ${ago(r.reference.age_s)}` : `none (${r.reference_reason || 'n/a'})`)
   add('Multiplier', r.multiplier != null ? Number(r.multiplier.toFixed(6)).toString() : 'none')
   add('CoinGecko price (all venues)', r.coingecko?.price_usd != null ? usd(r.coingecko.price_usd) : 'n/a')
@@ -220,7 +220,7 @@ function openDetail (r) {
       addQuote('Premium or discount left', pct(j.premium_after_cost_pct))
       if (j.note) quoteOut.append(el('div', 'flag amber', j.note))
       if (j.route_labels?.length) addQuote('Route', j.route_labels.join(', '))
-      addQuote('Board refreshed', j.board_refreshed_at ? `${ago(Math.max(0, Math.round((Date.now() - Date.parse(j.board_refreshed_at)) / 1000)))} (${new Date(j.board_refreshed_at).toLocaleString('en-GB', { timeZone: 'UTC' }) + ' UTC'})` : 'n/a')
+      addQuote('Board refreshed', j.board_refreshed_at ? `${ago(Math.max(0, Math.round((Date.now() - Date.parse(j.board_refreshed_at)) / 1000)))} (${new Date(j.board_refreshed_at).toISOString().slice(0, 19).replace('T', ' ')} UTC)` : 'n/a')
       addQuote('Reference', `${j.reference_age_s == null ? 'age n/a' : ago(j.reference_age_s)}${j.reference_carried ? ', carried from the last session' : ''}`)
       addQuote('Worst flag', j.worst_flag || 'n/a')
       quoteOut.append(values)
@@ -295,6 +295,8 @@ function openDetail (r) {
   })
   body.append(bbtn, bout)
   $('#detail').hidden = false
+  // Focus moves into the panel so a keyboard or screen reader user lands on it; Escape returns it to the row.
+  $('#detail .close').focus()
 }
 
 function drawBacktest (box, j) {
