@@ -1,7 +1,7 @@
 // apps/solana-premium-desk/lib/session.mjs: which US equity session an instant falls in, and, on a closed day, the
 // window of the last session before it.
 //
-// Self-contained copy of the method of the Proof of Stock market-session module (NYSE calendar from the exchange's
+// Self-contained market-session method (NYSE calendar from the exchange's
 // published holidays), so the desk folder runs on its own. Pure: the New York clock comes from Intl.
 //
 // ⚠ THE CALENDAR ENDS. A date past the last covered year answers `unknown`, never `regular`.
