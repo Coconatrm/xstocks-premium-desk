@@ -16,7 +16,7 @@ It is a pre-trade check, not a signal. Its most common answer is that the discou
 trading it.
 
 Built for the Long Tail hackathon (CoinGecko API x Superteam), Trading and Financial Markets track. New work, built
-from 1 December 2026, in its own folder of the Proof of Stock repository.
+from 1 December 2026.
 
 ## Run it
 
