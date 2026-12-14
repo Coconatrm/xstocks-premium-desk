@@ -1,8 +1,8 @@
 # xStocks Premium Desk
 
 A live board of tokenized US stocks (xStocks) on Solana: for each token, the gap between its price in its Solana pool
-and the share it stands for, with pool depth, the market session, the real cost to trade it now, and a backtest of a
-discount-entry rule you can rerun.
+and the share it stands for, with pool depth, the market session, a 7-day chart of the premium, the real cost to trade it now at four sizes, and a
+backtest of a discount-entry rule you can rerun.
 
 - Live: https://premiumdesk.xyz/
 
@@ -29,7 +29,7 @@ the desk uses the public endpoints and refreshes more slowly. The full descripti
 | `/coins/list?include_platform=true` | Solana mints of those coins |
 | `/onchain/networks/solana/tokens/{mint}/pools` | every pool of a token: price, liquidity, volume, trades in the last hour |
 | `/onchain/search/pools` | tokens trading under an official symbol with another mint (look-alikes) |
-| `/onchain/networks/solana/pools/{pool}/ohlcv/hour` | hourly pool history for the backtest |
+| `/onchain/networks/solana/pools/{pool}/ohlcv/hour` | hourly pool history for the backtest and the 7-day chart |
 
 Attribution sits next to the data it covers: "Price data by CoinGecko" and "On-chain data provided by GeckoTerminal".
 

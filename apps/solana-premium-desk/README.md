@@ -57,6 +57,15 @@ times the token's multiplier, and the premium.
 **Cost to trade now.** For a token on the board, a real Jupiter quote for $1,000 or $10,000, buy or sell: the price,
 its cost against the pool price, and the premium or discount left after that cost. Nothing is signed or sent.
 
+**How far the gap holds.** The same Jupiter quote at $1,000, $10,000, $50,000 and $100,000, for the side that would
+capture the gap, and one sentence: the largest size where the gap is still there after the trade, and the first where it
+is gone. On a click, since four quotes spend the page's quote allowance.
+
+**7 days.** A small chart per row: the premium in each hour the share traded over the last week (pool candles from
+CoinGecko, share bars from Alpaca, the issuer's multiplier history). Nights and weekends are left out rather than drawn
+flat, the line is smoothed, and the dashed line is no premium. Its tooltip gives the raw first, last, lowest and highest
+hour. Rebuilt in the background every few hours; a token whose history could not be read shows "no history".
+
 **Backtest: buy at a discount, exit when it closes.**
 - Entry at a discount of 0.25%, 0.5%, 1% or 2%; exit at par or at half the entry discount; at most 72 hours. The
   whole grid is shown. Nothing is fitted, ranked or picked.
@@ -98,7 +107,7 @@ exist. `PRICE_BASIS = 'raw'` in `lib/premium.mjs` encodes this; the tests in `te
 | `/coins/list?include_platform=true` | Solana mints of those coins |
 | `/onchain/networks/solana/tokens/{mint}/pools` | every pool of a token: price, liquidity, volume, activity |
 | `/onchain/search/pools` | tokens trading under an official symbol with another mint |
-| `/onchain/networks/solana/pools/{pool}/ohlcv/hour` | hourly pool history for the backtest |
+| `/onchain/networks/solana/pools/{pool}/ohlcv/hour` | hourly pool history for the 7-day chart and the backtest |
 
 Data shown is attributed: "Price data by CoinGecko", "On-chain data by GeckoTerminal".
 

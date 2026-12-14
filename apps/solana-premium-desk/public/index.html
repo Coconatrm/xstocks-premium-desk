@@ -30,7 +30,7 @@
     </div>
   </div>
   <div class="header-tools">
-    <a class="product-link" href="https://agentward.trade/">Agent Ward</a>
+    <a class="product-link" href="https://agentward.trade/">Agent Ward <span class="arrow" aria-hidden="true">↗</span></a>
     <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Change colour theme">Theme</button>
   </div>
 </header>
@@ -56,15 +56,17 @@
       <span id="meta" class="meta"></span>
     </div>
     <div class="table-wrap">
-      <table id="board" aria-label="xStocks on Solana: pool price, share price times multiplier, premium, pool depth and risk">
+      <table id="board" aria-label="xStocks on Solana: pool price, share price times multiplier, premium, 7-day premium, pool depth and risk">
+        <colgroup><col class="c-token"><col class="c-pool"><col class="c-share"><col class="c-prem"><col class="c-spark"><col class="c-depth"><col class="c-risk"></colgroup>
         <thead>
           <tr>
             <th>Token</th>
             <th class="num">Pool price<span class="src"><a href="https://www.geckoterminal.com" target="_blank" rel="noopener">GeckoTerminal</a></span></th>
-            <th class="num">Share x multiplier<span class="src">issuer (Backed)</span></th>
-            <th class="num premium-heading"><button id="premium-sort" type="button" title="Change premium sort: reliable first (no thin, idle or disagreeing pools, by absolute premium), absolute, high to low, low to high">Premium <span id="sort-mark">reliable first</span></button></th>
-            <th class="num">Pool depth<span class="src"><a href="https://www.geckoterminal.com" target="_blank" rel="noopener">GeckoTerminal</a></span></th>
-            <th class="risk">Risk</th>
+            <th class="num" data-tip="The real share price, times how many shares one token holds.">Share x multiplier<span class="src">issuer (Backed)</span></th>
+            <th class="num premium-heading"><button id="premium-sort" type="button" data-tip="How far the pool price is from the share price. Click to change the order.">Premium <span id="sort-mark">reliable first</span></button></th>
+            <th class="spark-head" data-tip="The premium over the last week of market hours. Dashed line: no premium.">7 days<span class="src">traded hours</span></th>
+            <th class="num" data-tip="Dollars in the pool the premium is read from. Deeper means steadier.">Pool depth<span class="src"><a href="https://www.geckoterminal.com" target="_blank" rel="noopener">GeckoTerminal</a></span></th>
+            <th class="risk" data-tip="What could make this premium wrong. Hover a tag to read it.">Risk</th>
           </tr>
         </thead>
         <tbody></tbody>

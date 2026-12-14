@@ -20,12 +20,35 @@ function currentTheme () {
   try { const value = localStorage.getItem('theme'); if (THEMES.includes(value)) return value } catch {}
   return matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
 }
+const THEME_ICONS = {
+  light: [['circle', { cx: 12, cy: 12, r: 4 }], ['path', { d: 'M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4' }]],
+  dark: [['path', { d: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z' }]],
+  linen: [['path', { d: 'M5 19c0-8 5-13 14-14-1 9-6 14-14 14z' }], ['path', { d: 'M5 19l7-7' }]]
+}
+function themeIcon (value) {
+  const ns = 'http://www.w3.org/2000/svg'
+  const svg = document.createElementNS(ns, 'svg')
+  svg.setAttribute('viewBox', '0 0 24 24')
+  svg.setAttribute('aria-hidden', 'true')
+  for (const [tag, attrs] of THEME_ICONS[value] || []) {
+    const part = document.createElementNS(ns, tag)
+    for (const [k, v] of Object.entries(attrs)) part.setAttribute(k, String(v))
+    svg.append(part)
+  }
+  return svg
+}
+function showTheme (value) {
+  const next = THEMES[(THEMES.indexOf(value) + 1) % THEMES.length]
+  themeButton.replaceChildren(themeIcon(value))
+  themeButton.setAttribute('aria-label', `Theme: ${value}. Switch to ${next}`)
+  themeButton.title = `Theme: ${value} (click for ${next})`
+}
 function applyTheme (value) {
   document.documentElement.dataset.theme = value
-  themeButton.textContent = 'Theme: ' + value
+  showTheme(value)
   try { localStorage.setItem('theme', value) } catch {}
 }
-themeButton.textContent = 'Theme: ' + currentTheme()
+showTheme(currentTheme())
 themeButton.addEventListener('click', () => applyTheme(THEMES[(THEMES.indexOf(currentTheme()) + 1) % THEMES.length]))
 
 // Every API read goes through this: a non-JSON answer (a CDN error page) becomes an error code the page can word,
@@ -64,7 +87,7 @@ function chip (f, row) {
   let text = SHORT[f.code] || f.code
   if (f.code === 'market_not_regular' && row.session) text = row.session.session === 'closed' ? 'market closed' : row.session.session === 'unknown' ? 'session unknown' : row.session.session
   const c = el('span', 'chip ' + f.level, text)
-  c.title = f.text
+  c.dataset.tip = f.text
   return c
 }
 
@@ -87,6 +110,8 @@ function drawBoard () {
   $('#stale-banner').hidden = board.stale !== true
   drawSession(board)
   const hideRed = $('#hide-red').checked, onlyDeep = $('#only-deep').checked
+  let hiddenShallow = 0
+  let hiddenRed = 0
   const rows = [...board.rows].sort((a, b) => {
     const av = a.headline?.premium_pct
     const bv = b.headline?.premium_pct
@@ -98,8 +123,9 @@ function drawBoard () {
   })
   let shown = 0
   for (const r of rows) {
-    if (hideRed && r.flags.some((f) => f.level === 'red' && f.code !== 'market_not_regular')) continue
-    if (onlyDeep && !r.headline) continue
+    // Each filter counts what it hides, so a click that hides nothing says so instead of looking broken.
+    if (onlyDeep && !r.headline) { hiddenShallow++; continue }
+    if (hideRed && r.flags.some((f) => f.level === 'red' && f.code !== 'market_not_regular')) { hiddenRed++; continue }
     shown++
     const tr = el('tr')
     tr.tabIndex = 0
@@ -124,14 +150,15 @@ function drawBoard () {
     if (otherRed) span.title = 'A red flag on this row: read the flags before this number.'
     else if (held) span.title = 'US market closed: this premium is against the last session close.'
     pr.append(span)
+    const sp = el('td', 'spark-cell'); sp.dataset.label = '7 days'; drawSpark(sp, r.mint)
     const dp = el('td', 'num', r.headline ? depth(r.headline.liquidity_usd) : 'n/a'); dp.dataset.label = 'Pool depth'
     const rk = el('td', 'risk'); rk.dataset.label = 'Flags'; const chips = el('div', 'chips')
     const flags = r.flags.filter((f) => f.level !== 'info')
-    if (!flags.length) chips.append(el('span', 'chip ok', 'clear'))
+    if (!flags.length) { const ok = el('span', 'chip ok', 'clear'); ok.dataset.tip = 'Nothing found that could make this premium wrong.'; chips.append(ok) }
     for (const f of flags.slice(0, 4)) chips.append(chip(f, r))
     if (flags.length > 4) chips.append(el('span', 'chip info', `+${flags.length - 4}`))
     rk.append(chips)
-    tr.append(t, pp, sh, pr, dp, rk)
+    tr.append(t, pp, sh, pr, sp, dp, rk)
     const open = () => openDetail(r)
     tr.addEventListener('click', open)
     tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') open() })
@@ -142,7 +169,10 @@ function drawBoard () {
   const builtTime = (ageS > 20 * 3600
     ? builtAt.toLocaleString('en-GB', { timeZone: 'UTC', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
     : builtAt.toLocaleTimeString('en-GB', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit' })) + ' UTC'
-  $('#meta').textContent = `${shown} of ${board.rows.length} tokens. Built at ${builtTime}. CoinGecko plan: ${board.plan}.`
+  const hid = []
+  if (onlyDeep) hid.push(`${hiddenShallow} without a $10k pool hidden`)
+  if (hideRed) hid.push(hiddenRed ? `${hiddenRed} with a red flag hidden` : 'no shown row has a red flag')
+  $('#meta').textContent = `${shown} of ${board.rows.length} tokens${hid.length ? ' (' + hid.join(', ') + ')' : ''}. Built at ${builtTime}. CoinGecko plan: ${board.plan}.`
   $('#board-age').textContent = board.restored
     ? `Board built at ${builtTime}, ${ago(ageS)} (restored after a restart; refreshing)`
     : `Board: ${ago(ageS)}`
@@ -253,6 +283,43 @@ function openDetail (r) {
   quoteControls.append(...sizeButtons, ...sideButtons)
   quoteBox.append(quoteControls, quoteOut)
   body.append(quoteBox)
+
+  // How far the gap holds: the same Jupiter quote at growing sizes, for the side that would capture it. On a click,
+  // not on open: four quotes spend the page's quote allowance, and most readers only look at one size.
+  body.append(el('h3', null, 'How far the gap holds'))
+  const ladderSide = r.headline?.premium_pct != null ? window.DeskPlain.sideFor(r) : 'buy'
+  const ladderOut = el('div', 'muted', `Four real Jupiter ${ladderSide} quotes, $1,000 to $100,000: the size where the gap is gone is the answer.`)
+  const ladderBtn = el('button', 'btn', 'Quote 4 sizes')
+  ladderBtn.addEventListener('click', async () => {
+    ladderBtn.disabled = true
+    const sizes = [1000, 10000, 50000, 100000]
+    const steps = []
+    const table = el('table', 'mini ladder')
+    const head = el('thead'); const htr = el('tr')
+    for (const x of ['Size', 'Jupiter price', 'Cost versus pool', 'Left after the trade']) htr.append(el('th', x === 'Size' ? '' : 'num', x))
+    head.append(htr); table.append(head)
+    const tb = el('tbody'); table.append(tb)
+    const verdict = el('p', 'bt-verdict')
+    ladderOut.replaceChildren(verdict, table)
+    verdict.textContent = 'Getting Jupiter quotes...'
+    try {
+      for (const size of sizes) {
+        const j = await getJson('/api/quote?' + new URLSearchParams({ mint: r.mint, side: ladderSide, size_usd: String(size) }))
+        const tr = el('tr')
+        tr.append(el('td', null, '$' + size.toLocaleString('en-US')))
+        if (j.ok) {
+          steps.push({ size, left: j.premium_after_cost_pct })
+          tr.append(el('td', 'num', usd(j.exec_price_usd, 4)), el('td', 'num', pct(j.cost_vs_pool_pct)), el('td', 'num', pct(j.premium_after_cost_pct)))
+        } else {
+          const c = el('td', 'num', window.DeskPlain.errorText(j.error, j.retry_after_s)); c.colSpan = 3; tr.append(c)
+        }
+        tb.append(tr)
+      }
+      verdict.textContent = window.DeskPlain.ladderVerdict(r.headline?.premium_pct, steps) || 'No gap on the board to measure against.'
+      ladderOut.append(el('div', 'attr', `Jupiter ${ladderSide} quotes, nothing is signed or sent.`))
+    } catch (_) { verdict.textContent = 'Quotes failed.' } finally { ladderBtn.disabled = false }
+  })
+  body.append(ladderBtn, ladderOut)
   updateChoices()
   loadQuote()
 
@@ -397,7 +464,7 @@ async function drawHeadline (b) {
     headlineCell('Pool vs share', h.board, 'prem ' + sign(h.board_sign)),
     arrow,
     headlineCell(`Real ${h.size} Jupiter ${h.side}`, h.after, 'prem ' + sign(h.after_sign)),
-    el('span', 'headline-chip ' + (h.survives ? 'holds' : 'gone'), h.survives ? 'gap holds' : 'gap is gone'))
+    Object.assign(el('span', 'headline-chip ' + (h.survives ? 'holds' : 'gone'), h.survives ? 'gap holds' : 'gap is gone'), { tabIndex: 0, dataset: { tip: h.survives ? 'A real trade still gets the gap after its costs.' : 'A real trade costs more than the gap is worth.' } }))
   box.setAttribute('aria-label', window.DeskPlain.headlineText(row, q))
   box.className = 'headline'
   box.hidden = false
@@ -408,8 +475,36 @@ function headlineCell (label, value, cls) {
   return c
 }
 
+// The 7-day charts come apart from the board and change only every few hours: fetched once, then every 10 minutes.
+let trails = {}
+let trailsAt = 0
+const SVG_NS = 'http://www.w3.org/2000/svg'
+const svgEl = (tag, attrs) => { const e = document.createElementNS(SVG_NS, tag); for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v); return e }
+let sparkSeq = 0
+function drawSpark (cell, mint) {
+  const g = window.DeskPlain.sparkGeometry(trails[mint]?.points)
+  if (!g) { cell.append(el('span', 'spark-none', trails[mint] ? 'no history' : '')); return }
+  const id = 'spark-fill-' + (++sparkSeq)
+  const svg = svgEl('svg', { viewBox: `0 0 ${g.w} ${g.h}`, class: 'spark', role: 'img', 'aria-label': window.DeskPlain.sparkLabel(g) })
+  const title = svgEl('title'); title.textContent = window.DeskPlain.sparkLabel(g); svg.append(title)
+  const defs = svgEl('defs'); const grad = svgEl('linearGradient', { id, x1: '0', y1: '0', x2: '0', y2: '1' })
+  grad.append(svgEl('stop', { offset: '0%', class: 'spark-stop-top' }), svgEl('stop', { offset: '100%', class: 'spark-stop-bottom' }))
+  defs.append(grad); svg.append(defs)
+  svg.append(svgEl('path', { d: g.area, fill: `url(#${id})`, class: 'spark-area' }))
+  svg.append(svgEl('line', { x1: 0, x2: g.w, y1: g.zeroY, y2: g.zeroY, class: 'spark-zero' }))
+  svg.append(svgEl('path', { d: g.line, class: 'spark-line' }))
+  svg.append(svgEl('circle', { cx: g.last[0], cy: g.last[1], r: 2.6, class: 'spark-dot' }))
+  cell.append(svg)
+}
+async function loadTrails () {
+  if (Date.now() - trailsAt < 10 * 60e3) return false
+  try { const j = await fetch('/api/trails').then((x) => x.json()); if (j && j.trails) { trails = j.trails; trailsAt = Date.now(); return true } } catch (_) {}
+  return false
+}
+
 async function load () {
   try { const j = await fetch('/api/board').then((x) => x.json()); if (j.rows) board = j } catch (_) {}
+  await loadTrails()
   drawBoard()
 }
 load()

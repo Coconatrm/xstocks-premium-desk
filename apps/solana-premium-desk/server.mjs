@@ -7,6 +7,7 @@
 //   GET /api/health               plan, last refresh, sources
 //   GET /api/quote?mint=M&side=S&size_usd=N  current Jupiter execution cost
 //   GET /api/backtest?mint=M      the discount-entry grid on hourly history (needs Alpaca keys)
+//   GET /api/trails               each token's premium over the last 7 days of traded hours (the board's small chart)
 //
 // Environment (see .env.example; nothing here is ever printed):
 //   COINGECKO_API_KEY_HACKATHON or COINGECKO_API_KEY, COINGECKO_PLAN (pro|demo)  CoinGecko access; none = keyless
@@ -28,6 +29,7 @@ import { createReference } from './lib/reference.mjs'
 import { lastSessionClose } from './lib/history.mjs'
 import { createDesk } from './lib/desk.mjs'
 import { createBacktester } from './lib/backtest-run.mjs'
+import { createTrail } from './lib/trail.mjs'
 import { PRICE_BASIS } from './lib/premium.mjs'
 import { createJupiter, executionPriceUsd, toRawAmount } from '../solana-common/lib/jupiter.mjs'
 import { clientKey, createRateLimiter } from '../solana-common/lib/limits.mjs'
@@ -218,7 +220,7 @@ export function createQuoteService ({
   }
 }
 
-export function createHttpServer ({ desk, backtester, cg, jupiter, reference = null, now, sleep, publicDir = PUBLIC, env = {} }) {
+export function createHttpServer ({ desk, backtester, trail = null, cg, jupiter, reference = null, now, sleep, publicDir = PUBLIC, env = {} }) {
   const quoteService = createQuoteService({ desk, jupiter, reference, now, sleep })
   const rateValue = Number(env.DESK_RATE_PER_MIN)
   const limiter = createRateLimiter({ perMinute: Number.isFinite(rateValue) && rateValue > 0 ? rateValue : 60, now: now || Date.now })
@@ -236,6 +238,12 @@ export function createHttpServer ({ desk, backtester, cg, jupiter, reference = n
         // A restored board ages while it waits for a fresh build: staleness is judged when it is read.
         if (current?.restored && Date.now() - Date.parse(current.refreshed_at) > BOARD_MAX_AGE_MS) return send(res, 200, { ...current, stale: true })
         return send(res, 200, current || { pending: true })
+      }
+      if (url.pathname === '/api/trails') {
+        const all = trail ? trail.all() : {}
+        const trails = {}
+        for (const [mint, t] of Object.entries(all)) trails[mint] = { points: t.points || [], error: t.error || null, computed_at: t.computed_at || null }
+        return send(res, 200, { days: 7, source: 'CoinGecko onchain OHLCV (pool), Alpaca hourly bars (share), Backed multipliers', trails })
       }
       if (url.pathname === '/api/health') { const b = desk.board(); return send(res, 200, { plan: cg.plan, refreshed_at: b?.refreshed_at || null, sources: b?.sources || null, tokens: b?.rows?.length || 0 }) }
       if (url.pathname === '/api/quote' || url.pathname === '/api/lookalikes' || url.pathname === '/api/backtest') {
@@ -301,7 +309,8 @@ export function startServer (options = {}) {
   const saveQuotes = () => { const tmp = quotesFile + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(Object.fromEntries(reference.lastSeen))); fs.renameSync(tmp, quotesFile) }
   const desk = createDesk({ cg, solana: createSolana({ env }), reference, maxTokens, initialBoard: restoredBoard, log: (m) => console.log(new Date().toISOString(), m) })
   const backtester = createBacktester({ cg, dataDir, env })
-  const server = createHttpServer({ desk, backtester, cg, jupiter: createJupiter({ env }), reference, env })
+  const trail = createTrail({ cg, dataDir, env, log: (m) => console.log(new Date().toISOString(), m) })
+  const server = createHttpServer({ desk, backtester, trail, cg, jupiter: createJupiter({ env }), reference, env })
   let running = false
   async function tick () {
     if (running) return
@@ -310,6 +319,8 @@ export function startServer (options = {}) {
       const refreshed = await desk.refresh()
       if (refreshed && Array.isArray(refreshed.rows) && refreshed.stale !== true && refreshed.restored !== true) saveBoardFile({ boardFile, board: refreshed })
       saveQuotes()
+      // The 7-day charts are rebuilt in the background: the board never waits on them.
+      if (refreshed && Array.isArray(refreshed.rows)) trail.refresh(refreshed.rows).catch((e) => console.error('trails failed:', String(e && e.message || e).slice(0, 200)))
     } catch (e) { console.error('refresh failed:', String(e && e.message || e).slice(0, 200)) } finally { running = false }
   }
   const port = Number(env.PORT) || 8787
