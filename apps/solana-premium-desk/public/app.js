@@ -116,14 +116,15 @@ function drawBoard () {
   }
   const builtAt = new Date(board.refreshed_at)
   const ageS = Math.max(0, Math.round((Date.now() - builtAt.getTime()) / 1000))
-  const builtTime = ageS > 20 * 3600
-    ? builtAt.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
-    : builtAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  const builtTime = (ageS > 20 * 3600
+    ? builtAt.toLocaleString('en-GB', { timeZone: 'UTC', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+    : builtAt.toLocaleTimeString('en-GB', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit' })) + ' UTC'
   $('#meta').textContent = `${shown} of ${board.rows.length} tokens. Built at ${builtTime}. CoinGecko plan: ${board.plan}.`
   $('#board-age').textContent = board.restored
     ? `Board built at ${builtTime}, ${ago(ageS)} (restored after a restart; refreshing)`
     : `Board: ${ago(ageS)}`
   drawLegend(board.rows)
+  drawHeadline(board)
 }
 
 function drawLegend (rows) {
@@ -190,7 +191,7 @@ function openDetail (r) {
       const params = new URLSearchParams({ mint: r.mint, side: quoteSide, size_usd: String(quoteSize) })
       const j = await fetch('/api/quote?' + params).then((response) => response.json())
       quoteOut.replaceChildren()
-      if (!j.ok) { quoteOut.append(el('div', 'flag amber', 'Quote unavailable: ' + (j.error || 'error'))); return }
+      if (!j.ok) { quoteOut.append(el('div', 'flag amber', window.DeskPlain.errorText(j.error, j.retry_after_s))); return }
       const values = el('dl', 'kv')
       const addQuote = (key, value) => values.append(el('dt', null, key), el('dd', null, value))
       addQuote('Jupiter price', usd(j.exec_price_usd, 4))
@@ -198,7 +199,7 @@ function openDetail (r) {
       addQuote('Premium or discount left', pct(j.premium_after_cost_pct))
       if (j.note) quoteOut.append(el('div', 'flag amber', j.note))
       if (j.route_labels?.length) addQuote('Route', j.route_labels.join(', '))
-      addQuote('Board refreshed', j.board_refreshed_at ? `${ago(Math.max(0, Math.round((Date.now() - Date.parse(j.board_refreshed_at)) / 1000)))} (${new Date(j.board_refreshed_at).toLocaleString()})` : 'n/a')
+      addQuote('Board refreshed', j.board_refreshed_at ? `${ago(Math.max(0, Math.round((Date.now() - Date.parse(j.board_refreshed_at)) / 1000)))} (${new Date(j.board_refreshed_at).toLocaleString('en-GB', { timeZone: 'UTC' }) + ' UTC'})` : 'n/a')
       addQuote('Reference', `${j.reference_age_s == null ? 'age n/a' : ago(j.reference_age_s)}${j.reference_carried ? ', carried from the last session' : ''}`)
       addQuote('Worst flag', j.worst_flag || 'n/a')
       quoteOut.append(values)
@@ -250,7 +251,7 @@ function openDetail (r) {
     btn.disabled = true; out.textContent = 'Searching CoinGecko onchain pools...'
     try {
       const j = await fetch('/api/lookalikes?symbol=' + encodeURIComponent(r.symbol)).then((x) => x.json())
-      if (!j.ok) { out.textContent = 'CoinGecko did not answer: ' + (j.error || 'error'); return }
+      if (!j.ok) { out.textContent = j.error === 'rate_limited' ? window.DeskPlain.errorText(j.error, j.retry_after_s) : 'CoinGecko did not answer: ' + (j.error || 'error'); return }
       out.replaceChildren()
       if (!j.lookalikes.length) out.append(el('div', 'flag info', 'No other mint found trading under this symbol in the pools CoinGecko returned.'))
       for (const x of j.lookalikes) out.append(el('div', 'flag red', `${x.mint}: ${x.pools} pool(s), ${depth(x.liquidity_usd)}. Not the issuer's mint.`))
@@ -267,7 +268,7 @@ function openDetail (r) {
     try {
       const j = await fetch('/api/backtest?mint=' + encodeURIComponent(r.mint)).then((x) => x.json())
       bout.replaceChildren()
-      if (!j.ok) { bout.append(el('div', 'flag amber', j.note || ('Backtest unavailable: ' + (j.error || 'error')))); return }
+      if (!j.ok) { bout.append(el('div', 'flag amber', j.note || window.DeskPlain.errorText(j.error, j.retry_after_s))); return }
       drawBacktest(bout, j)
     } catch (_) { bout.textContent = 'Backtest failed.' } finally { bbtn.disabled = false }
   })
@@ -276,6 +277,8 @@ function openDetail (r) {
 }
 
 function drawBacktest (box, j) {
+  const verdict = window.DeskPlain.backtestVerdict(j)
+  if (verdict) box.append(el('p', 'bt-verdict', verdict))
   const nyTime = (s) => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(s * 1000))
   box.append(el('div', 'attr', `Window ${nyTime(j.window.from)} to ${nyTime(j.window.to)}, split at ${nyTime(j.window.split_at)} (America/New_York). Order $${j.assumptions.size_usd}, pool fee ${j.assumptions.fee_pct_per_side}% a side (assumed), price impact ${j.assumptions.impact}. Max hold ${j.assumptions.max_hold_h} h. Fills one hour after each signal.`))
   const t = el('table', 'mini')
@@ -320,6 +323,31 @@ for (const b of document.querySelectorAll('.tabs button')) {
     $('#board-tab').hidden = b.dataset.tab !== 'board'
     $('#method-tab').hidden = b.dataset.tab !== 'method'
   })
+}
+
+// The widest gap a trader could act on, and what a real Jupiter trade leaves of it. One quote per new headline row
+// and side, not per refresh: the quote route is rate-limited per address and the page should not spend it.
+let headlineKey = null
+async function drawHeadline (b) {
+  const box = $('#headline')
+  const row = window.DeskPlain.pickHeadline(b?.rows)
+  if (!row) { box.hidden = true; headlineKey = null; return }
+  const first = window.DeskPlain.headlineText(row, null)
+  if (!first) { box.hidden = true; headlineKey = null; return }
+  const key = row.mint + ':' + first.side
+  $('#headline-gap').textContent = first.gap
+  box.hidden = false
+  if (key === headlineKey) return
+  headlineKey = key
+  $('#headline-after').textContent = 'Checking what a real $1,000 Jupiter ' + first.side + ' leaves...'
+  try {
+    const params = new URLSearchParams({ mint: row.mint, side: first.side, size_usd: '1000' })
+    const q = await fetch('/api/quote?' + params).then((r) => r.json())
+    if (headlineKey !== key) return
+    const text = window.DeskPlain.headlineText(row, q)
+    $('#headline-after').textContent = text?.after || ''
+    if (!text?.after) headlineKey = null
+  } catch (_) { if (headlineKey === key) { $('#headline-after').textContent = ''; headlineKey = null } }
 }
 
 async function load () {

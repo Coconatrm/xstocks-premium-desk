@@ -41,7 +41,7 @@ const QUOTE_CACHE_MAX = 200
 const QUOTE_WAITING_MAX = 5
 const BOARD_MAX_AGE_MS = 24 * 3600e3
 const STATIC_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
-const STATIC_FILES = new Set(['index.html', 'style.css', 'app.js', 'theme.js', 'fonts/martian-mono-latin.woff2'])
+const STATIC_FILES = new Set(['index.html', 'style.css', 'app.js', 'theme.js', 'plain.js', 'fonts/martian-mono-latin.woff2'])
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.woff2': 'font/woff2' }
 const send = (res, code, body, type = 'application/json; charset=utf-8', headers = {}) => {
@@ -195,7 +195,7 @@ export function createQuoteService ({
 export function createHttpServer ({ desk, backtester, cg, jupiter, now, sleep, publicDir = PUBLIC, env = {} }) {
   const quoteService = createQuoteService({ desk, jupiter, now, sleep })
   const rateValue = Number(env.DESK_RATE_PER_MIN)
-  const limiter = createRateLimiter({ perMinute: Number.isFinite(rateValue) && rateValue > 0 ? rateValue : 20, now: now || Date.now })
+  const limiter = createRateLimiter({ perMinute: Number.isFinite(rateValue) && rateValue > 0 ? rateValue : 60, now: now || Date.now })
   const server = http.createServer(async (req, res) => {
     try {
       let url
@@ -237,7 +237,7 @@ export function createHttpServer ({ desk, backtester, cg, jupiter, now, sleep, p
       if (!file.startsWith(publicDir + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return send(res, 404, { error: 'not_found' })
       // The page names its script and stylesheet with a content hash, so no cache can pair new HTML with old assets.
       const body = rel === 'index.html'
-        ? versionAssetUrls(fs.readFileSync(file, 'utf8'), Object.fromEntries(['style.css', 'app.js', 'theme.js'].map((name) => ['/' + name, fs.readFileSync(path.join(publicDir, name))])))
+        ? versionAssetUrls(fs.readFileSync(file, 'utf8'), Object.fromEntries(['style.css', 'app.js', 'theme.js', 'plain.js'].map((name) => ['/' + name, fs.readFileSync(path.join(publicDir, name))])))
         : fs.readFileSync(file)
       return send(res, 200, body, TYPES[path.extname(file)] || 'application/octet-stream', {
         'content-security-policy': STATIC_CSP,
