@@ -251,6 +251,18 @@ html[data-theme="linen"] .trap { border-radius: 10px; }
 .naive .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .naive th { color: var(--muted-text); font-weight: 600; }
 .naive .naive-desk td { font-weight: 700; }
+/* On a phone the board's table rules turn every row into a card; this table stays a compact list instead:
+   the reading and its premium on one line, why it misleads under them. */
+@media (max-width: 720px) {
+  .detail table.naive, .detail .naive tbody { display: block; }
+  .detail .naive thead { display: none; }
+  .detail .naive tr { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 8px 0; border: 0; border-bottom: 1px solid var(--border); background: none; }
+  .detail .naive td { display: block; padding: 0; border: 0; min-width: 0; }
+  .detail .naive td:first-child { grid-column: 1; }
+  .detail .naive td.num { grid-column: 2; grid-row: 1; text-align: right; }
+  .detail .naive td:last-child { grid-column: 1 / -1; color: var(--muted-text); font-size: 12.5px; font-weight: 400; }
+  .detail .naive td::before { content: none; }
+}
 @media (max-width: 720px) { .headline { gap: 8px 16px; padding: 10px 12px; } .headline-arrow { display: none; } .headline-chip { margin-left: 0; } .toolbar { padding: 0; } tbody td.risk { padding-left: 0; } }
 
 .not-found { max-width: 40rem; margin: 15vh auto; padding: 0 20px; }
