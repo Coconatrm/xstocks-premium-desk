@@ -37,6 +37,8 @@ import { createJupiter, executionPriceUsd, toRawAmount } from '../solana-common/
 import { clientKey, createRateLimiter } from '../solana-common/lib/limits.mjs'
 import { versionAssetUrls } from '../solana-common/lib/asset-version.mjs'
 
+// HTTPS-only for a year, no window.opener across origins, and no browser features the page never uses (outside audit 14.12).
+const HARDENING = Object.freeze({ 'strict-transport-security': 'max-age=31536000', 'cross-origin-opener-policy': 'same-origin', 'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=()' })
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const PUBLIC = path.join(HERE, 'public')
 const USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
@@ -55,7 +57,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 const NOT_FOUND_HTML = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Not found: xStocks Premium Desk</title><link rel="stylesheet" href="/style.css"></head><body><main class="not-found"><h1>Nothing here</h1><p>This address is not a page of xStocks Premium Desk.</p><p><a href="/">Go to xStocks Premium Desk</a></p></main></body></html>'
 const wantsHtml = (req, pathname) => !pathname.startsWith('/api/') && /text\/html/.test(req.headers.accept || '')
 const send = (res, code, body, type = 'application/json; charset=utf-8', headers = {}) => {
-  res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...headers })
+  res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...HARDENING, ...headers })
   res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body))
 }
 

@@ -87,6 +87,12 @@ check('page code never assigns dataset as a whole (it is read-only: the headline
   check('traps: a thin token\'s example skips dust pools', by('no_deep_pool')?.detail.includes('$2,500') && !by('no_deep_pool').detail.includes('$5 '))
   check('traps: a deep pool with no trade in 24 h is its own tile', by('dead_pool')?.count === 1 && by('dead_pool').detail.includes('$90,000'))
   check('traps: nothing claimed without a row', !by('pools_disagree') && !by('issuer') && !by('permanent_delegate') && !by('all_venue'))
+  {
+    const all = [1, 2].map((n) => ({ mint: 'M' + n, symbol: 'T' + n + 'x', flags: [{ code: 'permanent_delegate', level: 'info', text: 'x' }] }))
+    check('traps: a fact every mint shares is not shown as a catch', !P.boardTraps({ rows: all }).some((t) => t.key === 'permanent_delegate'))
+    const some = [...all, { mint: 'M3', symbol: 'T3x', flags: [] }]
+    check('traps: the delegate tile is shown when it tells mints apart', P.boardTraps({ rows: some }).some((t) => t.key === 'permanent_delegate'))
+  }
   check('traps: an empty board gives none', P.boardTraps({ rows: [] }).length === 0 && P.boardTraps(null).length === 0)
   const n = P.naiveReadings(split)
   check('naive: one share vs the multiplier', n.desk === 1 && n.readings.length === 1 && Math.round(n.readings[0].value) === 910)

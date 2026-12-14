@@ -250,7 +250,8 @@
         detail: `${issuer[0].symbol}: ${f.text}` })
     }
     const delegate = rows.filter((r) => hasFlag(r, 'permanent_delegate'))
-    if (delegate.length) {
+    // Said only when it tells tokens apart: when every mint on the board has it, it is a fact about the issuer, not a catch.
+    if (delegate.length && delegate.length < rows.length) {
       out.push({ key: 'permanent_delegate', count: delegate.length, mint: delegate[0].mint,
         label: delegate.length === 1 ? 'mint lets the issuer move it from any wallet' : 'mints let the issuer move them from any wallet',
         detail: 'Read on chain (permanent delegate). Expected for a regulated issuer, and worth knowing before you hold one.' })

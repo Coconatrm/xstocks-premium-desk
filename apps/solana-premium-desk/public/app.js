@@ -104,6 +104,8 @@ function drawSession (b) {
 
 function drawBoard () {
   const tbody = $('#board tbody')
+  // The board is rebuilt every minute: a keyboard user's place on it survives the rebuild.
+  const focusedMint = document.activeElement?.closest?.('#board tbody tr')?.dataset.mint || null
   tbody.replaceChildren()
   if (!board?.rows) { $('#empty').hidden = false; return }
   $('#empty').hidden = true
@@ -130,6 +132,8 @@ function drawBoard () {
     shown++
     const tr = el('tr')
     tr.tabIndex = 0
+    tr.dataset.mint = r.mint
+    tr.setAttribute('aria-label', `${r.symbol}: open the token's details`)
     const t = el('td'); t.dataset.label = 'Token'; t.append(el('div', 'sym', r.symbol), el('div', 'name', r.name || ''))
     const pp = el('td', 'num', r.headline ? usd(r.headline.price_usd) : 'n/a'); pp.dataset.label = 'Pool price'
     const sh = el('td', 'num'); sh.dataset.label = 'Share x multiplier'
@@ -162,9 +166,10 @@ function drawBoard () {
     tr.append(t, pp, sh, pr, sp, dp, rk)
     const open = () => openDetail(r)
     tr.addEventListener('click', open)
-    tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') open() })
+    tr.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open() } })
     tbody.append(tr)
   }
+  if (focusedMint) [...tbody.rows].find((row) => row.dataset.mint === focusedMint)?.focus({ preventScroll: true })
   const builtAt = new Date(board.refreshed_at)
   const ageS = Math.max(0, Math.round((Date.now() - builtAt.getTime()) / 1000))
   const builtTime = (ageS > 20 * 3600
@@ -528,7 +533,7 @@ async function drawHeadline (b) {
   const sign = (s) => (s > 0 ? 'pos' : s < 0 ? 'neg' : '')
   const arrow = el('span', 'headline-arrow', '→'); arrow.setAttribute('aria-hidden', 'true')
   box.replaceChildren(
-    headlineCell('Widest gap now', h.symbol, 'symbol'),
+    headlineCell('Widest gap, pools $50k+', h.symbol, 'symbol'),
     headlineCell('Pool vs share', h.board, 'prem ' + sign(h.board_sign)),
     arrow,
     headlineCell(`Real ${h.size} Jupiter ${h.side}`, h.after, 'prem ' + sign(h.after_sign)),

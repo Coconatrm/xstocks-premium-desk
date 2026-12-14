@@ -142,9 +142,9 @@ code { padding: 2px 6px; border: 1px solid var(--border); background: var(--surf
 /* The logo, one per theme: on the light theme's navy header the orange-and-cream mark, on the dark theme's cream header
    the orange-and-navy one, the soft one on linen. A system choice follows the same rule. */
 :root { --logo: url(/logo-light.png); }
-@media (prefers-color-scheme: dark) { :root { --logo: url(/logo-dark.png); } }
+@media (prefers-color-scheme: dark) { :root { --logo: url(/logo-light.png); } }
 html[data-theme="light"] { --logo: url(/logo-light.png); }
-html[data-theme="dark"] { --logo: url(/logo-dark.png); }
+html[data-theme="dark"] { --logo: url(/logo-light.png); }
 html[data-theme="linen"] { --logo: url(/logo-linen.png); }
 .mark { width: 52px; height: 52px; flex: none; align-self: center; background: var(--logo) center / contain no-repeat; }
 h1 { margin: 0; font-size: 24px; font-weight: 900; letter-spacing: -.045em; }
@@ -330,3 +330,12 @@ th.risk[data-tip]:hover::after, td.risk [data-tip]:hover::after, td.risk [data-t
 .headline-chip[data-tip]::after { left: auto; right: 0; transform: translateY(4px); }
 .headline-chip[data-tip]:hover::after, .headline-chip[data-tip]:focus-visible::after { transform: translateY(0); }
 @media (max-width: 720px) { [data-tip]::after { display: none; } }
+/* Dark theme: the header stays dark with the page (two outside audits on 14.12 read a cream header over a dark page
+   as a theme that did not finish switching). Cream text on the raised surface, the cream-and-orange logo. */
+html[data-theme="dark"] .top { background: var(--surface); color: var(--text); border-bottom: 1px solid var(--border); }
+@media (prefers-color-scheme: dark) { html:not([data-theme]) .top { background: var(--surface); color: var(--text); border-bottom: 1px solid var(--border); } }
+/* A board row is opened from the keyboard too (Enter or Space): it shows where focus is, like the buttons do. */
+#board tbody tr:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+/* The risk tags open the token's details as the row does: they say so on hover. */
+#board tbody .chip { cursor: pointer; transition: transform .1s ease, box-shadow .1s ease; }
+#board tbody tr:hover .chip, #board tbody .chip:hover { box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 35%, transparent); }
