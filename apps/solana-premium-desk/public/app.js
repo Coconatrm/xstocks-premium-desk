@@ -223,6 +223,7 @@ function openDetail (r) {
       addQuote('Board refreshed', j.board_refreshed_at ? `${ago(Math.max(0, Math.round((Date.now() - Date.parse(j.board_refreshed_at)) / 1000)))} (${new Date(j.board_refreshed_at).toISOString().slice(0, 19).replace('T', ' ')} UTC)` : 'n/a')
       addQuote('Reference', `${j.reference_age_s == null ? 'age n/a' : ago(j.reference_age_s)}${j.reference_carried ? ', carried from the last session' : ''}`)
       addQuote('Worst flag', j.worst_flag || 'n/a')
+      values.lastElementChild.className = 'flag-word ' + ({ ok: 'is-ok', red: 'is-red', amber: 'is-amber' }[j.worst_flag] || '')
       quoteOut.append(values)
       quoteOut.append(el('div', 'attr', 'Jupiter quote, nothing is signed or sent'))
       const fetched = Date.parse(j.fetched_at)
