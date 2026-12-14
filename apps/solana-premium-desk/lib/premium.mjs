@@ -118,7 +118,10 @@ export function evaluate ({ token, issuer, facts, pools, reference, session, iss
   else {
     if (head.liquidity_usd < THIN_POOL_USD) flag('thin_pool', 'amber', `The deepest pool holds $${Math.round(head.liquidity_usd).toLocaleString('en-US')}: a large order moves the price.`)
     if (head.tx_h24 === 0) flag('pool_inactive', 'amber', 'No trade in this pool in 24 h: its price is where the last trade left it.')
-    const prem = eligible.map((p) => p.premium_pct).filter((x) => x != null)
+    // Only pools that traded in 24 h are compared. A pool nobody trades keeps any price at all, and GeckoTerminal still
+    // lists its liquidity (14.12: an INTCx/SOL pool listed with ~$98k, no trade in 24 h, priced 800x the share), so
+    // counting it would flag every token that has one dead pool, by a number that means nothing.
+    const prem = eligible.filter((p) => p === head || p.tx_h24 !== 0).map((p) => p.premium_pct).filter((x) => x != null)
     if (prem.length > 1 && Math.max(...prem) - Math.min(...prem) > POOLS_DISAGREE_PCT) {
       flag('pools_disagree', 'amber', `The deep pools disagree by ${round(Math.max(...prem) - Math.min(...prem), 2)} points.`)
     }

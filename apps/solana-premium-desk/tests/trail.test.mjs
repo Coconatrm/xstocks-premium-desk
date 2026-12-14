@@ -42,6 +42,16 @@ const failing = createTrail({ cg: badCg, dataDir: null, env, now: () => NOW, fet
 await failing.refresh([row])
 check('a failed source is named, with no points', failing.all().MINT?.error?.startsWith('pool_candles') && failing.all().MINT.points.length === 0, failing.all().MINT)
 
+// The headline pool is quiet (no candle in the week); a deeper-history pool of the same token is drawn instead, and named.
+const asked = []
+const quietCg = { plan: 'pro', onchain: async (p) => { asked.push(p); return { ok: true, body: { data: { attributes: { ohlcv_list: String(p).includes('QUIET') ? [] : candles.slice().reverse() } } } } } }
+const quietRow = { ...row, headline: { pool: 'QUIET' }, pools: [{ pool: 'QUIET', dollar_pool: true, liquidity_usd: 20000 }, { pool: 'THIN', dollar_pool: true, liquidity_usd: 500 }, { pool: 'OLD', dollar_pool: true, liquidity_usd: 50000 }] }
+const fallback = createTrail({ cg: quietCg, dataDir: null, env, now: () => NOW, fetchImpl })
+await fallback.refresh([quietRow])
+const ft = fallback.all().MINT
+check('a quiet headline pool falls back to a deep pool with history, and says so', ft?.points.length === 6 && ft.drawn_from === 'OLD' && ft.pool === 'QUIET', ft)
+check('a pool under $10,000 is never drawn from', !asked.some((p) => String(p).includes('THIN')), asked)
+
 fs.rmSync(dir, { recursive: true, force: true })
 console.log(`trail: ${passed} passed, ${failed} failed`)
 if (failed) process.exit(1)

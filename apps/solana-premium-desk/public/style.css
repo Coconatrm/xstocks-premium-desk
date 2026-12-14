@@ -223,6 +223,26 @@ tbody tr:last-child td { border-bottom: 0; }
 .headline-note { flex-basis: 100%; margin: 0; color: var(--muted-text); font-size: 13px; }
 .headline.is-closed .headline-value { font-size: 17px; }
 .bt-verdict { margin: 4px 0 10px; font-size: 15px; font-weight: 700; line-height: 1.4; }
+/* "Caught on this board right now": where the obvious reading of the board's data would mislead, counted live. */
+.traps { margin: 0 0 16px; }
+.traps[hidden] { display: none; }
+.traps-title { margin: 0; font-size: 15px; font-weight: 800; letter-spacing: .02em; text-transform: uppercase; }
+.traps-sub { margin: 2px 0 8px; color: var(--muted-text); font-size: 13px; }
+.traps-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+.trap { display: flex; flex-direction: column; gap: 2px; padding: 9px 11px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.trap:hover, .trap:focus-visible { border-color: var(--accent); }
+.trap-count { font-size: 22px; font-weight: 800; line-height: 1.1; }
+.trap-label { font-size: 13px; font-weight: 700; }
+.trap-detail { color: var(--muted-text); font-size: 12.5px; line-height: 1.35; }
+html[data-theme="linen"] .trap { border-radius: 10px; }
+.trap[hidden] { display: none; }
+.traps-more { margin-top: 6px; padding: 2px 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 13px; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.traps-more[hidden] { display: none; }
+.naive { width: 100%; border-collapse: collapse; font-size: 13px; }
+.naive th, .naive td { padding: 5px 6px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+.naive .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.naive th { color: var(--muted-text); font-weight: 600; }
+.naive .naive-desk td { font-weight: 700; }
 @media (max-width: 720px) { .headline { gap: 8px 16px; padding: 10px 12px; } .headline-arrow { display: none; } .headline-chip { margin-left: 0; } .toolbar { padding: 0; } tbody td.risk { padding-left: 0; } }
 
 .not-found { max-width: 40rem; margin: 15vh auto; padding: 0 20px; }
@@ -266,7 +286,6 @@ html[data-theme="linen"] .btn { border-radius: 10px; box-shadow: none; }
 .spark-stop-top { stop-color: var(--spark); stop-opacity: .18; }
 .spark-stop-bottom { stop-color: var(--spark); stop-opacity: .02; }
 .spark-zero { stroke: var(--border); stroke-width: 1; stroke-dasharray: 2 3; opacity: .7; vector-effect: non-scaling-stroke; }
-.spark-dot { fill: var(--spark); stroke: var(--surface); stroke-width: 1.5; }
 .spark-none { color: var(--muted-text); font-size: 12px; }
 tbody tr:hover .spark-line, tbody tr:focus .spark-line { stroke-width: 2.1; }
 .ladder { margin-top: 8px; }

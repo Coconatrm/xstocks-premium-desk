@@ -8,11 +8,13 @@
 //   sparkGeometry(points, box)     7 days of [t, premium] -> smooth SVG paths for the board's small chart, or null
 //   sparkLabel(geometry)           that chart in one sentence, for a screen reader and the tooltip
 //   ladderVerdict(premium, steps)  Jupiter quotes at growing sizes -> how far the gap holds, in one sentence
+//   boardTraps(board)              where the obvious reading of this board's data would mislead, counted live
+//   naiveReadings(row)             one token's premium read the obvious ways, next to the desk's own
 // Every number comes from the answer it is given; a missing number gives no sentence, never a guess.
 ;(function (root) {
   'use strict'
 
-  const pct = (x) => (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(x).toFixed(2) + '%'
+  const pct = (x) => (x > 0 ? '+' : x < 0 ? '−' : '') + (Math.abs(x) >= 1000 ? Math.round(Math.abs(x)).toLocaleString('en-US') : Math.abs(x).toFixed(2)) + '%'
   const isNum = (x) => typeof x === 'number' && Number.isFinite(x)
 
   const ERRORS = {
@@ -169,5 +171,123 @@
     return `The gap holds up to ${money(lastHold.size)} (${pct(lastHold.left)} left); at ${money(firstGone.size)} a real Jupiter trade leaves ${pct(firstGone.left)}, so it is gone.`
   }
 
-  root.DeskPlain = Object.freeze({ sparkGeometry, sparkLabel, ladderVerdict, errorText, backtestVerdict, pickHeadline, headlineText, headlineParts, closedText, sideFor })
+  const money = (x) => '$' + Math.round(x).toLocaleString('en-US')
+  const MULT_EPS = 0.0005
+  const DUST_USD = 1000 // a pool under this is dust: its price says nothing, not even as a warning
+  const hasFlag = (r, code) => Array.isArray(r?.flags) && r.flags.some((f) => f && f.code === code)
+  const flagOf = (r, code) => (Array.isArray(r?.flags) ? r.flags.find((f) => f && f.code === code) : null)
+  const priced = (r) => isNum(r?.headline?.premium_pct) && isNum(r?.headline?.price_usd) && isNum(r?.reference?.price) && r.reference.price > 0 && isNum(r?.multiplier) && r.multiplier > 0
+  // Premium of a price against the share price times the multiplier, in percent: the desk's own formula.
+  const premOf = (price, r, m) => (price / (r.reference.price * m) - 1) * 100
+  const worst = (xs, f) => xs.reduce((a, b) => (f(b) > f(a) ? b : a))
+
+  // Every place on this board where the obvious reading of the same data would mislead, each counted from the board
+  // it is given and shown on its worst token. A trap no row falls into gives no tile: nothing is claimed without a row.
+  function boardTraps (board) {
+    const rows = Array.isArray(board?.rows) ? board.rows.filter((r) => r && typeof r.mint === 'string') : []
+    const out = []
+    const multRows = rows.filter((r) => isNum(r.multiplier) && Math.abs(r.multiplier - 1) > MULT_EPS)
+    const multPriced = multRows.filter(priced)
+    if (multRows.length && multPriced.length) {
+      const w = worst(multPriced, (r) => Math.abs(premOf(r.headline.price_usd, r, 1) - r.headline.premium_pct))
+      out.push({ key: 'multiplier', count: multRows.length, mint: w.mint,
+        label: multRows.length === 1 ? 'token holds more than one share' : 'tokens hold more than one share',
+        detail: `Skip the multiplier and ${w.symbol} reads ${pct(premOf(w.headline.price_usd, w, 1))}, not ${pct(w.headline.premium_pct)}.` })
+    }
+    const noDeep = rows.filter((r) => hasFlag(r, 'no_deep_pool'))
+    const noDeepPools = noDeep.map((r) => ({ r, p: (Array.isArray(r.pools) ? r.pools : []).filter((x) => isNum(x?.premium_pct) && isNum(x?.liquidity_usd) && x.liquidity_usd >= DUST_USD && Math.abs(x.premium_pct) <= 100) })).filter((x) => x.p.length)
+    if (noDeep.length) {
+      const t = { key: 'no_deep_pool', count: noDeep.length, mint: noDeep[0].mint,
+        label: noDeep.length === 1 ? 'token has no pool holding $10,000' : 'tokens have no pool holding $10,000',
+        detail: 'A pool that small moves with one trade, so it sets no premium here.' }
+      if (noDeepPools.length) {
+        const w = worst(noDeepPools, (x) => Math.max(...x.p.map((y) => Math.abs(y.premium_pct))))
+        const pool = worst(w.p, (y) => Math.abs(y.premium_pct))
+        t.mint = w.r.mint
+        t.detail = `${w.r.symbol}'s ${money(pool.liquidity_usd)} pool would read ${pct(pool.premium_pct)}. A pool that small sets no premium here.`
+      }
+      out.push(t)
+    }
+    const blend = rows.filter((r) => priced(r) && isNum(r.coingecko?.price_usd) && r.coingecko.price_usd > 0)
+      .map((r) => ({ r, cg: premOf(r.coingecko.price_usd, r, r.multiplier) })).filter((x) => Math.abs(x.cg - x.r.headline.premium_pct) > 0.5)
+    if (blend.length) {
+      const plain = blend.filter((x) => Math.abs(x.cg - x.r.headline.premium_pct) <= 20 && x.r.headline.tx_h1 > 0)
+      const w = worst(plain.length ? plain : blend, (x) => Math.abs(x.cg - x.r.headline.premium_pct))
+      out.push({ key: 'all_venue', count: blend.length, mint: w.r.mint,
+        label: blend.length === 1 ? 'token trades apart from its all-venue price' : 'tokens trade apart from their all-venue price',
+        detail: `The all-venue price puts ${w.r.symbol} at ${pct(w.cg)}; its Solana pool trades at ${pct(w.r.headline.premium_pct)}.` })
+    }
+    const idle = rows.filter((r) => hasFlag(r, 'pool_idle') || hasFlag(r, 'pool_inactive'))
+    if (idle.length) {
+      out.push({ key: 'idle', count: idle.length, mint: idle[0].mint,
+        label: idle.length === 1 ? 'deep pool has not traded in the last hour' : 'deep pools have not traded in the last hour',
+        detail: `${idle[0].symbol}'s price is its last trade's, not one you can get now. Shown, and marked.` })
+    }
+    const dead = []
+    for (const r of rows) for (const p of (Array.isArray(r.pools) ? r.pools : [])) {
+      if (p && p.dollar_pool && isNum(p.liquidity_usd) && p.liquidity_usd >= 10000 && p.tx_h24 === 0 && isNum(p.premium_pct) && p.pool !== r.headline?.pool) dead.push({ r, p })
+    }
+    if (dead.length) {
+      const w = worst(dead, (x) => Math.abs(x.p.premium_pct))
+      out.push({ key: 'dead_pool', count: dead.length, mint: w.r.mint,
+        label: dead.length === 1 ? 'pool lists $10,000+ but had no trade in 24 h' : 'pools list $10,000+ but had no trade in 24 h',
+        detail: `One ${w.r.symbol} pool, listed with ${money(w.p.liquidity_usd)} reads ${pct(w.p.premium_pct)}. Nobody trades it, so it is never compared.` })
+    }
+    const disagree = rows.filter((r) => hasFlag(r, 'pools_disagree'))
+    if (disagree.length) {
+      const m = (r) => { const x = /by ([0-9.]+) points/.exec(flagOf(r, 'pools_disagree').text || ''); return x ? Number(x[1]) : 0 }
+      const w = worst(disagree, m)
+      out.push({ key: 'pools_disagree', count: disagree.length, mint: w.mint,
+        label: disagree.length === 1 ? 'token\'s deep pools disagree' : 'tokens\' deep pools disagree',
+        detail: m(w) ? `${w.symbol}'s traded deep pools are ${m(w)} points apart: which pool you read changes the answer.` : 'Which pool you read changes the answer.' })
+    }
+    const ISSUER = ['not_on_issuer_list', 'multiplier_mismatch', 'multiplier_change_pending', 'mint_paused', 'issuer_halted']
+    const issuer = rows.filter((r) => ISSUER.some((c) => hasFlag(r, c)))
+    if (issuer.length) {
+      const f = ISSUER.map((c) => flagOf(issuer[0], c)).find(Boolean)
+      out.push({ key: 'issuer', count: issuer.length, mint: issuer[0].mint,
+        label: issuer.length === 1 ? 'token the issuer or the chain warns about' : 'tokens the issuer or the chain warns about',
+        detail: `${issuer[0].symbol}: ${f.text}` })
+    }
+    const delegate = rows.filter((r) => hasFlag(r, 'permanent_delegate'))
+    if (delegate.length) {
+      out.push({ key: 'permanent_delegate', count: delegate.length, mint: delegate[0].mint,
+        label: delegate.length === 1 ? 'mint lets the issuer move it from any wallet' : 'mints let the issuer move them from any wallet',
+        detail: 'Read on chain (permanent delegate). Expected for a regulated issuer, and worth knowing before you hold one.' })
+    }
+    const ORDER = ['multiplier', 'dead_pool', 'no_deep_pool', 'all_venue', 'pools_disagree', 'idle', 'issuer', 'permanent_delegate']
+    return out.sort((x, y) => ORDER.indexOf(x.key) - ORDER.indexOf(y.key))
+  }
+
+  // One token's premium read the obvious ways, next to the desk's own. Each reading uses real data; it is the wrong
+  // thing to compare. A reading that lands within 0.05 points of the desk's is left out: it would teach nothing.
+  function naiveReadings (r) {
+    if (!priced(r)) return null
+    const desk = r.headline.premium_pct
+    const out = []
+    const far = (x) => isNum(x) && Math.abs(x - desk) >= 0.05
+    if (Math.abs(r.multiplier - 1) > MULT_EPS) {
+      const v = premOf(r.headline.price_usd, r, 1)
+      if (far(v)) out.push({ label: 'Pool price against one share', value: v, why: `One ${r.symbol} holds ${Number(r.multiplier.toFixed(4))} shares (dividends or splits), read on chain.` })
+    }
+    if (isNum(r.coingecko?.price_usd) && r.coingecko.price_usd > 0) {
+      const v = premOf(r.coingecko.price_usd, r, r.multiplier)
+      if (far(v)) out.push({ label: 'All-venue price', value: v, why: 'A blend of every market the token trades on, not the Solana pool you would trade in.' })
+    }
+    const pools = (Array.isArray(r.pools) ? r.pools : []).filter((x) => isNum(x?.premium_pct) && isNum(x?.liquidity_usd) && x.pool !== r.headline.pool && x.liquidity_usd >= DUST_USD)
+    if (pools.length) {
+      const p = worst(pools, (x) => Math.abs(x.premium_pct - desk))
+      if (far(p.premium_pct)) {
+        const why = [`${money(p.liquidity_usd)} in it`]
+        if (p.liquidity_usd < 10000) why.push('too thin to set a premium')
+        if (p.tx_h24 === 0) why.push('no trade in 24 h')
+        else if (p.tx_h1 === 0) why.push('no trade in the last hour')
+        if (p.dollar_pool === false && p.other_symbol) why.push(`priced through ${p.other_symbol}`)
+        out.push({ label: 'The pool furthest from the share', value: p.premium_pct, why: why.join(', ') + '.' })
+      }
+    }
+    return { desk, readings: out }
+  }
+
+  root.DeskPlain = Object.freeze({ boardTraps, naiveReadings, sparkGeometry, sparkLabel, ladderVerdict, errorText, backtestVerdict, pickHeadline, headlineText, headlineParts, closedText, sideFor })
 })(typeof window !== 'undefined' ? window : globalThis)

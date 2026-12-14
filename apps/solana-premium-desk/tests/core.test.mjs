@@ -84,6 +84,13 @@ const base = {
   check('pending multiplier change: amber with the date', evaluate({ ...base, facts: { ...base.facts, next_multiplier: 1.02, next_multiplier_at: NOW / 1000 + 86400 } }).flags.some((f) => f.code === 'multiplier_change_pending'))
   const two = [poolRow(pool('a', MINT, USDC, 100, 1, 1_000_000), MINT), poolRow(pool('b', MINT, USDC, 104, 1, 900_000), MINT)]
   check('deep pools 4 points apart: pools_disagree', evaluate({ ...base, pools: two }).flags.some((f) => f.code === 'pools_disagree'))
+  { // A deep pool nobody traded in 24 h keeps any price; it must not make the traded pools "disagree" (INTCx, 14.12).
+    const dead = { ...poolRow(pool('d', MINT, USDC, 900, 1, 800_000), MINT), tx_h1: 0, tx_h24: 0 }
+    const live = { ...poolRow(pool('a', MINT, USDC, 100, 1, 1_000_000), MINT), tx_h1: 5, tx_h24: 50 }
+    check('a dead deep pool does not raise pools_disagree', !evaluate({ ...base, pools: [live, dead] }).flags.some((f) => f.code === 'pools_disagree'))
+    const live2 = { ...poolRow(pool('b', MINT, USDC, 104, 1, 900_000), MINT), tx_h1: 0, tx_h24: 3 }
+    check('a deep pool traded in 24 h still counts', evaluate({ ...base, pools: [live, live2, dead] }).flags.some((f) => f.code === 'pools_disagree'))
+  }
   check('a thin headline pool: amber', evaluate({ ...base, pools: [poolRow(pool('t', MINT, USDC, 100, 1, 20_000), MINT)] }).flags.some((f) => f.code === 'thin_pool'))
   check('premium is not computed for a non-dollar pool', evaluate({ ...base, pools: [poolRow(pool('stock', MINT, OTHER_STOCK, 100, 1, 20_000), MINT)] }).pools[0].premium_pct === null)
 }

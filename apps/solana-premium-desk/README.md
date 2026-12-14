@@ -22,6 +22,20 @@ otherwise shows a "premium" that is pure arithmetic, see *Numbers we checked*), 
 traded in the last hour, the share price read again at quote time, and the real execution cost from Jupiter next to
 every number.
 
+**Where the data misleads, and what catches it.** Every row of this table is something the obvious reading of the
+same data gets wrong. The page counts each one live ("Caught on this board right now"), and each token's detail shows
+its premium read the obvious ways next to the desk's own.
+
+| What misleads | The obvious reading | What the desk does |
+|--|--|--|
+| A token holds more than one share (splits, dividends paid as shares) | After a 10-for-1 split the pool trades near ten shares' price, read as a premium of about 900% | Reads the Token-2022 multiplier on chain, cross-checks it with the issuer, gives no premium when they disagree |
+| A deep-looking pool nobody trades | GeckoTerminal still lists its liquidity; its price is wherever the last trade left it, sometimes hundreds of times the share | The headline pool must have traded in the last hour; a pool with no trade in 24 h is never compared |
+| A small pool | A pool of a few thousand dollars reads tens of percent off | A pool under $10,000 sets no premium; under $50,000 is marked thin |
+| The all-venue price | CoinGecko's coin price blends every market the token trades on, not the pool you would trade in | The premium is read in the Solana pool; the all-venue price is shown beside it, not used |
+| The share price outside market hours | A premium against a held price | The session is labelled; while the market is closed the first card says so, and when it prices live again |
+| A lookalike token | A token named like an xStock, with another mint | Identity comes from the issuer's published list; lookalikes are searched by symbol and named |
+| A pool print is not a trade | The board's premium | A real Jupiter quote, at four sizes, says how much of it a trade keeps |
+
 Built for the Long Tail hackathon (CoinGecko API x Superteam), Trading and Financial Markets track. New work, built
 from 1 December 2026.
 

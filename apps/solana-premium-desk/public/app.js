@@ -4,7 +4,7 @@ const $ = (s, el = document) => el.querySelector(s)
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e }
 const usd = (x, d = 2) => x == null ? 'n/a' : '$' + Number(x).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d })
 const depth = (x) => x == null ? 'n/a' : x >= 1e6 ? '$' + (x / 1e6).toFixed(2) + 'M' : x >= 1e3 ? '$' + Math.round(x / 1e3) + 'k' : '$' + Math.round(x)
-const pct = (x) => x == null ? 'n/a' : (x > 0 ? '+' : '') + x.toFixed(2) + '%'
+const pct = (x) => x == null ? 'n/a' : (x > 0 ? '+' : '') + (Math.abs(x) >= 1000 ? Math.round(x).toLocaleString('en-US') : x.toFixed(2)) + '%'
 const ago = (s) => s == null ? '' : s < 90 ? `${s}s ago` : s < 5400 ? `${Math.round(s / 60)} min ago` : s < 172800 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} d ago`
 
 let board = null
@@ -109,6 +109,7 @@ function drawBoard () {
   $('#empty').hidden = true
   $('#stale-banner').hidden = board.stale !== true
   drawSession(board)
+  drawTraps(board)
   const hideRed = $('#hide-red').checked, onlyDeep = $('#only-deep').checked
   let hiddenShallow = 0
   let hiddenRed = 0
@@ -180,6 +181,42 @@ function drawBoard () {
   drawHeadline(board)
 }
 
+// Where the obvious reading of this board's own data would mislead, counted live. Each tile opens its worst token,
+// whose detail shows the same premium read the obvious ways next to the desk's.
+let trapsKey = null
+let trapsOpen = false
+const TRAPS_SHOWN = 4
+$('#traps .traps-more').addEventListener('click', () => {
+  trapsOpen = true
+  for (const t of document.querySelectorAll('#traps .trap')) t.hidden = false
+  $('#traps .traps-more').hidden = true
+})
+function drawTraps (b) {
+  const box = $('#traps')
+  const traps = window.DeskPlain.boardTraps(b)
+  const key = JSON.stringify(traps)
+  if (key === trapsKey) return
+  trapsKey = key
+  const grid = box.querySelector('.traps-grid')
+  grid.replaceChildren()
+  for (const t of traps) {
+    const row = b.rows.find((r) => r.mint === t.mint)
+    const tile = el('button', 'trap')
+    tile.type = 'button'
+    tile.append(el('span', 'trap-count', String(t.count)), el('span', 'trap-label', t.label), el('span', 'trap-detail', t.detail))
+    if (row) tile.addEventListener('click', () => openDetail(row))
+    else tile.disabled = true
+    if (grid.children.length >= TRAPS_SHOWN && !trapsOpen) tile.hidden = true
+    grid.append(tile)
+  }
+  // Four tiles keep the board in view; the rest are one click away.
+  const more = box.querySelector('.traps-more')
+  const rest = traps.length - TRAPS_SHOWN
+  more.hidden = rest <= 0 || trapsOpen
+  more.textContent = `Show ${rest} more`
+  box.hidden = traps.length === 0
+}
+
 function drawLegend (rows) {
   const legend = $('#flag-legend')
   legend.replaceChildren(el('strong', null, 'Flags:'))
@@ -217,6 +254,27 @@ function openDetail (r) {
   add('Issuer trading period', r.issuer_state ? `${r.issuer_state.period}${r.issuer_state.open_now ? ', open' : ', closed'}` : 'not on the issuer\'s list')
   body.append(kv)
   body.append(attr('Price data by ', CG, '. Share quote and multiplier from Backed.'))
+
+  // The same premium read the obvious ways: real data, the wrong thing to compare. Shown only where it differs.
+  const naive = window.DeskPlain.naiveReadings(r)
+  if (naive && naive.readings.length) {
+    body.append(el('h3', null, 'The obvious reading, and why it is off'))
+    const t = el('table', 'naive')
+    const head = el('tr')
+    head.append(el('th', null, 'Reading'), el('th', 'num', 'Premium'), el('th', null, 'Why it misleads'))
+    const own = el('tr', 'naive-desk')
+    own.append(el('td', null, 'This desk: active deep pool vs share x multiplier'), el('td', 'num', pct(naive.desk)), el('td', null, 'The price an order gets now, against what the token is worth.'))
+    const tb = el('tbody')
+    tb.append(own)
+    for (const x of naive.readings) {
+      const tr = el('tr')
+      tr.append(el('td', null, x.label), el('td', 'num', pct(x.value)), el('td', null, x.why))
+      tb.append(tr)
+    }
+    const th = el('thead'); th.append(head)
+    t.append(th, tb)
+    body.append(t)
+  }
 
   body.append(el('h3', null, 'Cost to trade now'))
   const quoteBox = el('div', 'quote-box')
@@ -489,17 +547,26 @@ const svgEl = (tag, attrs) => { const e = document.createElementNS(SVG_NS, tag);
 let sparkSeq = 0
 function drawSpark (cell, mint) {
   const g = window.DeskPlain.sparkGeometry(trails[mint]?.points)
-  if (!g) { cell.append(el('span', 'spark-none', trails[mint] ? 'no history' : '')); return }
+  if (!g) {
+    if (!trails[mint]) return
+    const none = el('span', 'spark-none', 'too few trades')
+    none.tabIndex = 0
+    none.dataset.tip = 'Its pools traded in too few market hours this week to draw a line.'
+    cell.append(none)
+    return
+  }
   const id = 'spark-fill-' + (++sparkSeq)
   const svg = svgEl('svg', { viewBox: `0 0 ${g.w} ${g.h}`, class: 'spark', role: 'img', 'aria-label': window.DeskPlain.sparkLabel(g) })
-  const title = svgEl('title'); title.textContent = window.DeskPlain.sparkLabel(g); svg.append(title)
+  const other = trails[mint].drawn_from && trails[mint].drawn_from !== trails[mint].pool
+  const label = window.DeskPlain.sparkLabel(g) + (other ? ' Drawn from another deep pool of this token: the one priced today has too little history.' : '')
+  svg.setAttribute('aria-label', label)
+  const title = svgEl('title'); title.textContent = label; svg.append(title)
   const defs = svgEl('defs'); const grad = svgEl('linearGradient', { id, x1: '0', y1: '0', x2: '0', y2: '1' })
   grad.append(svgEl('stop', { offset: '0%', class: 'spark-stop-top' }), svgEl('stop', { offset: '100%', class: 'spark-stop-bottom' }))
   defs.append(grad); svg.append(defs)
   svg.append(svgEl('path', { d: g.area, fill: `url(#${id})`, class: 'spark-area' }))
   svg.append(svgEl('line', { x1: 0, x2: g.w, y1: g.zeroY, y2: g.zeroY, class: 'spark-zero' }))
   svg.append(svgEl('path', { d: g.line, class: 'spark-line' }))
-  svg.append(svgEl('circle', { cx: g.last[0], cy: g.last[1], r: 2.6, class: 'spark-dot' }))
   cell.append(svg)
 }
 async function loadTrails () {

@@ -50,6 +50,12 @@
   <div id="stale-banner" class="stale-banner" hidden>The board refresh failed. Showing the last successful board.</div>
   <section id="board-tab">
     <div id="headline" class="headline" aria-live="polite" hidden></div>
+    <section id="traps" class="traps" aria-labelledby="traps-title" hidden>
+      <h2 id="traps-title" class="traps-title">Caught on this board right now</h2>
+      <p class="traps-sub">The same data, read the obvious way, would mislead here. Counted live; click one to see it on a token.</p>
+      <div class="traps-grid"></div>
+      <button type="button" class="traps-more" hidden></button>
+    </section>
     <div class="toolbar">
       <label class="chk"><input type="checkbox" id="hide-red"> Hide rows with a red flag</label>
       <label class="chk"><input type="checkbox" id="only-deep" checked> Only tokens with a pool over $10k</label>
