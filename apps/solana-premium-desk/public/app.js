@@ -16,23 +16,6 @@ const NOISY = new Set(['thin_pool', 'pool_inactive', 'pools_disagree'])
 const noisy = (r) => r.flags.some((f) => NOISY.has(f.code) || (f.level === 'red' && f.code !== 'market_not_regular'))
 const SORT_LABEL = { reliable: 'reliable first', absolute: '|absolute|', high: 'high to low', low: 'low to high' }
 
-const themeButton = $('#theme-toggle')
-const themeOrder = ['system', 'light', 'dark']
-function currentTheme () {
-  try { const value = localStorage.getItem('theme'); return themeOrder.includes(value) ? value : 'system' } catch { return 'system' }
-}
-function applyThemeChoice (value) {
-  if (value === 'system') document.documentElement.removeAttribute('data-theme')
-  else document.documentElement.dataset.theme = value
-  themeButton.textContent = 'Theme: ' + value
-  try { localStorage.setItem('theme', value) } catch {}
-}
-themeButton.textContent = 'Theme: ' + currentTheme()
-themeButton.addEventListener('click', () => {
-  const next = themeOrder[(themeOrder.indexOf(currentTheme()) + 1) % themeOrder.length]
-  applyThemeChoice(next)
-})
-
 const SHORT = {
   not_on_issuer_list: 'not issuer\'s', issuer_halted: 'halted', mint_paused: 'paused', no_reference: 'no share price', no_multiplier: 'no multiplier',
   market_not_regular: 'market', reference_stale: 'old quote', reference_carried: 'held quote', no_deep_pool: 'no deep pool', thin_pool: 'thin',
