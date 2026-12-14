@@ -468,11 +468,19 @@ const closeDetail = () => {
   $('#detail').hidden = true
   if (quoteAgeTimer) { clearInterval(quoteAgeTimer); quoteAgeTimer = null }
   const back = detailOpener && detailOpener.isConnected ? detailOpener : document.querySelector('#board tbody tr')
-  if (back && back.focus) back.focus()
+  if (back && back.focus) back.focus({ preventScroll: true })
   detailOpener = null
 }
 $('#detail .close').addEventListener('click', closeDetail)
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDetail() })
+// A click anywhere outside the panel closes it, except on what opens a panel (a row, a trap tile): that click opens
+// the next token instead. The click that opened this panel is the same event and must not close it.
+document.addEventListener('click', (e) => {
+  // A button the panel re-rendered is detached by now: it was inside the panel, so it never closes it.
+  if ($('#detail').hidden || !(e.target instanceof Element) || !e.target.isConnected) return
+  if (e.target.closest('#detail, #board tbody tr, .trap')) return
+  closeDetail()
+})
 for (const id of ['#hide-red', '#only-deep']) $(id).addEventListener('change', drawBoard)
 $('#premium-sort').addEventListener('click', () => {
   premiumSort = { reliable: 'absolute', absolute: 'high', high: 'low', low: 'reliable' }[premiumSort]
