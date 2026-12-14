@@ -169,13 +169,21 @@ main { position: relative; padding: 16px 24px 32px; }
 table { width: 100%; border-collapse: collapse; }
 /* Fixed columns: the board keeps its shape when a filter hides rows or a refresh changes the numbers. */
 #board { table-layout: fixed; }
-#board .c-token { width: 16%; } #board .c-pool { width: 11%; } #board .c-share { width: 18%; } #board .c-prem { width: 14%; } #board .c-spark { width: 13%; } #board .c-depth { width: 11%; } #board .c-risk { width: 17%; }
+#board .c-token { width: 16%; } #board .c-pool { width: 11%; } #board .c-share { width: 18%; } #board .c-prem { width: 14%; } #board .c-spark { width: 15%; } #board .c-depth { width: 11%; } #board .c-risk { width: 15%; }
 #board td { overflow-wrap: anywhere; }
 th, td { padding: 11px 12px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
 th { color: var(--muted-text); font-size: 12px; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; white-space: nowrap; }
 th .src { display: block; font-size: 10px; font-weight: 400; }
 th button { padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; text-align: inherit; cursor: pointer; }
 th.risk, td.risk { padding-left: 32px; }
+/* On a wide screen the chart and the risk tags sit on their column's centre line, under a centred heading: a small
+   chart left in a wide column, and tags left of theirs, read as a ragged edge. */
+@media (min-width: 721px) {
+  th.spark-head, td.spark-cell { text-align: center; }
+  td.spark-cell .spark { margin: 0 auto; }
+  th.risk, td.risk { padding-left: 12px; text-align: center; }
+  td.risk .chips { justify-content: center; }
+}
 .premium-heading { border-inline: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
 #sort-mark { display: block; color: var(--accent); font-size: 10px; }
 tbody tr { cursor: pointer; }
