@@ -205,6 +205,7 @@ function drawTraps (b) {
     const tile = el('button', 'trap')
     tile.type = 'button'
     tile.append(el('span', 'trap-count', String(t.count)), el('span', 'trap-label', t.label), el('span', 'trap-detail', t.detail))
+    tile.title = t.detail // the detail is clamped to two lines; the full sentence is one hover away
     if (row) tile.addEventListener('click', () => openDetail(row))
     else tile.disabled = true
     if (grid.children.length >= TRAPS_SHOWN && !trapsOpen) tile.hidden = true
