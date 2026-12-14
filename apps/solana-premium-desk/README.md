@@ -2,7 +2,7 @@
 
 Public desk: https://premiumdesk.xyz/
 
-For agent-side pre-trade checks, use Solana Trade Guard at https://agentward.trade/.
+For agent-side pre-trade checks, see Agent Ward at https://agentward.trade/.
 
 **What a tokenized stock costs in its Solana pools against the share it stands for, and what could make that number
 wrong.**
@@ -15,6 +15,13 @@ with costs, in a way that cannot flatter it.
 It is a pre-trade check, not a signal. Its most common answer is that the discount does not survive the cost of
 trading it.
 
+**Beyond a premium tracker.** A tokenized-asset premium tracker is one of the track's starter ideas. This desk adds
+what decides whether that premium is real: identity from the issuer's own list (a token named "Tesla xStock" with
+another mint is not one), the Token-2022 multiplier read on chain and cross-checked with the issuer (a dividend payer
+otherwise shows a "premium" that is pure arithmetic, see *Numbers we checked*), a headline pool that has actually
+traded in the last hour, the share price read again at quote time, and the real execution cost from Jupiter next to
+every number.
+
 Built for the Long Tail hackathon (CoinGecko API x Superteam), Trading and Financial Markets track. New work, built
 from 1 December 2026.
 
@@ -24,7 +31,8 @@ from 1 December 2026.
 node apps/solana-premium-desk/server.mjs
 ```
 
-Open `http://127.0.0.1:8787`. Node 20 or later, no npm install needed.
+Open `http://127.0.0.1:8787`. Node 20.12 or later (the `.env` file is read with `process.loadEnvFile`, added in
+20.12), no npm install needed.
 
 - With no key it runs on the public CoinGecko API: 12 tokens, a slower first board.
 - With a CoinGecko key it runs 60 tokens and refreshes every 5 minutes. Copy `.env.example` to `.env` beside
@@ -62,6 +70,25 @@ its cost against the pool price, and the premium or discount left after that cos
   beside the return after them, so the effect of the cost assumption is visible.
 - The share's own move during a trade is reported apart from the premium captured.
 - Fills are one hour after the signal, and only hours with a share price count.
+- Fills are at the pool's hourly prints. Those are prices trades printed, not prices an order of a given size would
+  get: the impact model stands in for that, and the live quote shows how far apart they are today.
+
+## Numbers we checked
+
+Why the share price is multiplied before the premium is taken, on one live row (MSFTx, board of 14 Dec 2026 15:00 UTC):
+
+| | |
+|--|--|
+| Issuer's share quote (MSFT) | $439.07 |
+| Multiplier, issuer and mint on chain | 1.007261 |
+| Fair price of one raw token: share x multiplier | $442.26 |
+| Pool price (CoinGecko onchain) | $441.65 |
+| Premium with the multiplier | -0.14% |
+| Premium if the multiplier is left out | +0.59% |
+
+CoinGecko's on-chain price is the price of one raw token, and one raw token stands for `multiplier` shares after
+dividends. Leaving the multiplier out turns a small discount into a premium of more than half a point that does not
+exist. `PRICE_BASIS = 'raw'` in `lib/premium.mjs` encodes this; the tests in `tests/core.test.mjs` hold it.
 
 ## How CoinGecko API is used
 
@@ -88,6 +115,8 @@ Share prices, multipliers and the official token list come from the issuer, Back
 - CoinGecko has no history of pool depth, so the backtest's venue is chosen by depth today. A pool that was deep and
   later drained is listed, not traded: the backtest sees survivors.
 - The cost model is an assumption. The live Jupiter quote is the check on it, for today only.
+- A deep pool that nobody trades keeps its last price. The headline uses the deepest pool that traded in the last
+  hour, and says so with an amber flag when none did.
 - Outside US market hours the premium is measured against the last share trade, which can be hours old.
 - Nothing here is investment advice, and the desk makes no claim that any rule earns money.
 

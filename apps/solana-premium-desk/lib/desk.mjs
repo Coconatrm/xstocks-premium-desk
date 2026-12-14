@@ -16,6 +16,7 @@ import { evaluate } from './premium.mjs'
 
 export const CATEGORY = 'xstocks-ecosystem'
 export const US_MICS = new Set(['XNYS', 'XNAS', 'ARCX', 'BATS', 'XASE'])
+export const BUILD_CONCURRENCY = 6
 const LIST_TTL_MS = 6 * 3600e3
 const LIST_STALE_MS = 24 * 3600e3
 
@@ -72,8 +73,9 @@ export function createDesk ({ cg, solana, reference, fetchImpl = fetch, now = ()
 
     const nowMs = now()
     const session = usEquitySession(nowMs)
-    const rows = []
-    for (const u of universe) {
+    // Rows are built BUILD_CONCURRENCY at a time (audit 14.12: one by one took 70-131 s for 60 tokens, so the share
+    // prices at the start of a build were minutes old by its end). The order of the board stays the universe's order.
+    const buildRow = async (u) => {
       const issuer = list?.get(u.mint) || null
       const ticker = issuer?.ticker || null
       const pr = await tokenPools(cg, u.mint)
@@ -95,10 +97,17 @@ export function createDesk ({ cg, solana, reference, fetchImpl = fetch, now = ()
       if (!pr.ok) row.flags.push({ code: 'pools_unavailable', level: 'red', text: `CoinGecko onchain did not answer for this token (${pr.error}).` })
       if (list && nowMs - officialAt > LIST_STALE_MS) row.flags.push({ code: 'issuer_list_stale', level: 'red', text: 'The issuer list is more than 24 hours old.' })
       row.worst = row.flags.some((f) => f.level === 'red') ? 'red' : row.flags.some((f) => f.level === 'amber') ? 'amber' : 'ok'
-      rows.push(row)
+      return row
     }
+    const rows = new Array(universe.length)
+    let next = 0
+    await Promise.all(Array.from({ length: Math.min(BUILD_CONCURRENCY, universe.length) }, async () => {
+      while (next < universe.length) { const i = next++; rows[i] = await buildRow(universe[i]) }
+    }))
     board = {
-      refreshed_at: new Date(now()).toISOString(),
+      // Stamped at the START of the build, when the session was read and the first prices fetched: the board is never
+      // presented as fresher than its oldest number (audit 14.12: a board built 09:28-09:31 ET said "pre" after the open).
+      refreshed_at: new Date(started).toISOString(),
       took_ms: now() - started,
       plan: cg.plan,
       session,

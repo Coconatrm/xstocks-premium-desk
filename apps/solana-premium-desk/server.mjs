@@ -35,6 +35,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 const PUBLIC = path.join(HERE, 'public')
 const USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
 const USDC_DECIMALS = 6
+// Failures answer 503, not 502: Cloudflare swaps an origin 502 for its own HTML page and the reason is lost (audit 14.12).
 const QUOTE_TTL_MS = 20_000
 const QUOTE_TIMEOUT_MS = 10_000
 const QUOTE_CACHE_MAX = 200
@@ -73,9 +74,15 @@ export function saveBoardFile ({ boardFile, board }) {
   fs.renameSync(tmp, boardFile)
 }
 
+// A board restored from disk at startup is quoted against while it is younger than this: two refresh periods. Older,
+// the quote waits for the first fresh build (audit 14.12: quotes were off for 83-131 s after every restart).
+export const RESTORED_QUOTE_MAX_AGE_MS = 10 * 60e3
+
 export function createQuoteService ({
   desk,
   jupiter,
+  reference = null,
+  restoredMaxAgeMs = RESTORED_QUOTE_MAX_AGE_MS,
   now = Date.now,
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   setTimer = setTimeout,
@@ -121,7 +128,10 @@ export function createQuoteService ({
 
   return async ({ mint, side, sizeUsd }) => {
     const currentBoard = desk.board()
-    if (currentBoard?.restored) return { status: 409, body: { ok: false, error: 'board_restored' } }
+    if (currentBoard?.restored) {
+      const ageMs = now() - Date.parse(currentBoard.refreshed_at)
+      if (!(ageMs >= 0 && ageMs <= restoredMaxAgeMs)) return { status: 409, body: { ok: false, error: 'board_restored' } }
+    }
     const row = currentBoard?.rows?.find((item) => item.mint === mint)
     if (!row) return { status: 404, body: { error: 'not_on_board' } }
     if (currentBoard?.stale) return { status: 409, body: { ok: false, error: 'board_stale' } }
@@ -132,7 +142,7 @@ export function createQuoteService ({
     if (!Number.isFinite(sizeUsd) || sizeUsd < 1 || sizeUsd > 100_000) return { status: 400, body: { error: 'bad_size_usd' } }
     const usedSizeUsd = Math.round(sizeUsd)
     if (!Number.isInteger(row.decimals) || row.decimals < 0 || !(row.headline?.price_usd > 0) || !(row.reference?.price > 0) || !(row.multiplier > 0)) {
-      return { status: 502, body: { ok: false, error: 'board_price_unavailable' } }
+      return { status: 503, body: { ok: false, error: 'board_price_unavailable' } }
     }
 
     const key = `${mint}:${side}:${usedSizeUsd}:${marketClosedOnly ? "closed" : "open"}`
@@ -153,19 +163,29 @@ export function createQuoteService ({
     } catch (error) {
       const timedOut = error?.message === 'quote_timeout'
       log(timedOut ? 'quote failed: timeout' : 'quote failed: exception')
-      return { status: 502, body: { ok: false, error: timedOut ? 'quote_timeout' : 'quote_failed' } }
+      return { status: 503, body: { ok: false, error: timedOut ? 'quote_timeout' : 'quote_failed' } }
     }
     if (!quote?.ok) {
       const errorCode = typeof quote?.error === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(quote.error) ? quote.error : 'quote_failed'
       log(`quote failed: ${errorCode}`)
-      return { status: 502, body: { ok: false, error: errorCode } }
+      return { status: 503, body: { ok: false, error: errorCode } }
     }
 
     const execPrice = executionPriceUsd({ quote, side, inDecimals: inputDecimals, outDecimals: outputDecimals })
-    if (!(execPrice > 0)) return { status: 502, body: { ok: false, error: 'bad_execution_price' } }
+    if (!(execPrice > 0)) return { status: 503, body: { ok: false, error: 'bad_execution_price' } }
     // Positive cost always means worse than the pool: a higher buy price or a lower sell price.
     const costPct = (side === 'buy' ? execPrice / poolPrice - 1 : 1 - execPrice / poolPrice) * 100
-    const referencePrice = row.reference.price * (PRICE_BASIS === 'raw' ? row.multiplier : 1)
+    // The share price is read again now, not taken from the board: the board can be minutes old and a share moves
+    // (audit 14.12: TSLAx showed a buy and a sell both above fair at the open). The issuer's quote is cached 60 s.
+    // A carried or failed fresh read falls back to the board's price, and the answer says which one it used.
+    let shareRef = { price: row.reference.price, age_s: row.reference.age_s ?? null, carried: Boolean(row.reference.carried), fresh: false }
+    if (!marketClosedOnly && reference && row.ticker) {
+      try {
+        const live = await reference.share(row.ticker)
+        if (live?.price > 0 && !live.carried && Number.isFinite(live.as_of)) shareRef = { price: live.price, age_s: Math.max(0, Math.round(now() / 1000 - live.as_of)), carried: false, fresh: true }
+      } catch (_) {}
+    }
+    const referencePrice = shareRef.price * (PRICE_BASIS === 'raw' ? row.multiplier : 1)
     const premiumAfterCost = marketClosedOnly ? null : (execPrice / referencePrice - 1) * 100
     const body = {
       ok: true,
@@ -180,8 +200,9 @@ export function createQuoteService ({
       premium_after_cost_pct: premiumAfterCost,
       note: marketClosedOnly ? 'market closed: no current share price' : null,
       board_refreshed_at: currentBoard?.refreshed_at || null,
-      reference_age_s: row.reference.age_s ?? null,
-      reference_carried: Boolean(row.reference.carried),
+      reference_age_s: shareRef.age_s,
+      reference_carried: shareRef.carried,
+      reference_read_now: shareRef.fresh,
       worst_flag: row.worst || 'ok',
       route_labels: [...new Set((quote.route || []).map((step) => step.label).filter(Boolean))],
       fetched_at: quote.fetched_at || new Date(now()).toISOString(),
@@ -192,8 +213,8 @@ export function createQuoteService ({
   }
 }
 
-export function createHttpServer ({ desk, backtester, cg, jupiter, now, sleep, publicDir = PUBLIC, env = {} }) {
-  const quoteService = createQuoteService({ desk, jupiter, now, sleep })
+export function createHttpServer ({ desk, backtester, cg, jupiter, reference = null, now, sleep, publicDir = PUBLIC, env = {} }) {
+  const quoteService = createQuoteService({ desk, jupiter, reference, now, sleep })
   const rateValue = Number(env.DESK_RATE_PER_MIN)
   const limiter = createRateLimiter({ perMinute: Number.isFinite(rateValue) && rateValue > 0 ? rateValue : 60, now: now || Date.now })
   const server = http.createServer(async (req, res) => {
@@ -275,7 +296,7 @@ export function startServer (options = {}) {
   const saveQuotes = () => { const tmp = quotesFile + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(Object.fromEntries(reference.lastSeen))); fs.renameSync(tmp, quotesFile) }
   const desk = createDesk({ cg, solana: createSolana({ env }), reference, maxTokens, initialBoard: restoredBoard, log: (m) => console.log(new Date().toISOString(), m) })
   const backtester = createBacktester({ cg, dataDir, env })
-  const server = createHttpServer({ desk, backtester, cg, jupiter: createJupiter({ env }), env })
+  const server = createHttpServer({ desk, backtester, cg, jupiter: createJupiter({ env }), reference, env })
   let running = false
   async function tick () {
     if (running) return

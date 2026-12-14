@@ -102,7 +102,7 @@ console.log('cache and errors')
     log: () => {}
   })
   const unavailable = await failing({ mint: MINT, side: 'buy', sizeUsd: 1000 })
-  check('a Jupiter error becomes 502 JSON', unavailable.status === 502 && unavailable.body.ok === false && unavailable.body.error === 'no_route')
+  check('a Jupiter error becomes 503 JSON', unavailable.status === 503 && unavailable.body.ok === false && unavailable.body.error === 'no_route')
 
   const throwing = createQuoteService({
     desk,
@@ -112,7 +112,7 @@ console.log('cache and errors')
     log: () => {}
   })
   const hidden = await throwing({ mint: MINT, side: 'buy', sizeUsd: 1000 })
-  check('a thrown exception returns only quote_failed', hidden.status === 502 && hidden.body.error === 'quote_failed' && JSON.stringify(hidden.body).includes('leaked') === false)
+  check('a thrown exception returns only quote_failed', hidden.status === 503 && hidden.body.error === 'quote_failed' && JSON.stringify(hidden.body).includes('leaked') === false)
 
   let roundedCalls = 0
   const rounded = createQuoteService({
@@ -173,7 +173,7 @@ console.log('timeout and queue')
     log: () => {}
   })
   const timeout = await timedOut({ mint: MINT, side: 'buy', sizeUsd: 1000 })
-  check('a Jupiter quote is raced against a 10 second timeout', timeoutDelay === 10_000 && timeout.status === 502 && timeout.body.error === 'quote_timeout')
+  check('a Jupiter quote is raced against a 10 second timeout', timeoutDelay === 10_000 && timeout.status === 503 && timeout.body.error === 'quote_timeout')
 
   const timers = []
   const crowded = createQuoteService({
@@ -191,6 +191,32 @@ console.log('timeout and queue')
   await Promise.resolve()
   const busy = await crowded({ mint: MINT, side: 'buy', sizeUsd: 7 })
   check('more than five waiting quotes receive busy', busy.status === 503 && busy.body.error === 'busy')
+}
+
+console.log('fresh share price and a young restored board')
+{
+  const fixedNow = Date.parse('2027-01-15T08:00:00.000Z')
+  const liveRow = { ...row, ticker: 'TST', reference: { price: 45, age_s: 240, carried: false } }
+  const board = { refreshed_at: '2027-01-15T07:56:00.000Z', stale: false, rows: [liveRow] }
+  let shareCalls = 0
+  const reference = { async share (ticker) { shareCalls++; return { price: 50, as_of: fixedNow / 1000 - 5, carried: false, ticker } } }
+  const withFresh = createQuoteService({ desk: { board: () => board }, jupiter, reference, now: () => fixedNow, sleep: async () => {} })
+  const q = await withFresh({ mint: MINT, side: 'buy', sizeUsd: 1000 })
+  check('the quote reads the share price now, not the board\'s', q.status === 200 && shareCalls === 1 && q.body.reference_price_usd === 100 && q.body.reference_age_s === 5 && q.body.reference_read_now === true, JSON.stringify(q.body))
+  const carriedRef = { async share () { return { price: 55, as_of: fixedNow / 1000 - 86400, carried: true } } }
+  const carried = await createQuoteService({ desk: { board: () => board }, jupiter, reference: carriedRef, now: () => fixedNow, sleep: async () => {} })({ mint: MINT, side: 'buy', sizeUsd: 1000 })
+  check('a carried fresh read falls back to the board price and says so', carried.body.reference_price_usd === 90 && carried.body.reference_read_now === false && carried.body.reference_age_s === 240)
+  const failingRef = { async share () { throw new Error('down') } }
+  const failed = await createQuoteService({ desk: { board: () => board }, jupiter, reference: failingRef, now: () => fixedNow, sleep: async () => {} })({ mint: MINT, side: 'buy', sizeUsd: 1000 })
+  check('a failed fresh read falls back to the board price', failed.status === 200 && failed.body.reference_price_usd === 90)
+
+  const restoredAt = (minutes) => ({ ...board, restored: true, refreshed_at: new Date(fixedNow - minutes * 60e3).toISOString() })
+  const young = await createQuoteService({ desk: { board: () => restoredAt(3) }, jupiter, now: () => fixedNow, sleep: async () => {} })({ mint: MINT, side: 'buy', sizeUsd: 1000 })
+  check('a restored board 3 minutes old is quoted', young.status === 200)
+  const old = await createQuoteService({ desk: { board: () => restoredAt(30) }, jupiter, now: () => fixedNow, sleep: async () => {} })({ mint: MINT, side: 'buy', sizeUsd: 1000 })
+  check('a restored board 30 minutes old waits for a fresh build', old.status === 409 && old.body.error === 'board_restored')
+  const future = await createQuoteService({ desk: { board: () => restoredAt(-5) }, jupiter, now: () => fixedNow, sleep: async () => {} })({ mint: MINT, side: 'buy', sizeUsd: 1000 })
+  check('a restored board stamped in the future is refused', future.status === 409)
 }
 
 console.log(`\n${passed} passed, ${failed} failed`)

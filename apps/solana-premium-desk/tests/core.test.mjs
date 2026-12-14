@@ -19,8 +19,8 @@ const near = (a, b, eps = 1e-9) => a != null && b != null && Math.abs(a - b) < e
 const MINT = 'TestMint1111111111111111111111111111111111'
 const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
 const OTHER_STOCK = 'OtherStock11111111111111111111111111111111'
-const pool = (addr, base, quote, bp, qp, liq, tx24 = 10) => ({
-  attributes: { address: addr, name: 'X / Y', base_token_price_usd: String(bp), quote_token_price_usd: String(qp), reserve_in_usd: String(liq), volume_usd: { h24: '1000' }, transactions: { h1: { buys: 1, sells: 1 }, h24: { buys: tx24, sells: 0 } } },
+const pool = (addr, base, quote, bp, qp, liq, tx24 = 10, tx1 = 2) => ({
+  attributes: { address: addr, name: 'X / Y', base_token_price_usd: String(bp), quote_token_price_usd: String(qp), reserve_in_usd: String(liq), volume_usd: { h24: '1000' }, transactions: { h1: { buys: tx1, sells: 0 }, h24: { buys: tx24, sells: 0 } } },
   relationships: { base_token: { data: { id: 'solana_' + base } }, quote_token: { data: { id: 'solana_' + quote } }, dex: { data: { id: 'raydium-clmm' } } },
 })
 
@@ -64,6 +64,10 @@ const base = {
   const r = evaluate(base)
   check('headline is the deepest eligible pool', r.headline.pool === 'deep' && near(r.headline.premium_pct, 1, 1e-6))
   check('a clean row has no red or amber flag', r.worst === 'ok', JSON.stringify(r.flags))
+  const idleDeep = evaluate({ ...base, pools: [poolRow(pool('idle', MINT, USDC, 98, 1, 2_000_000, 5, 0), MINT), poolRow(pool('live', MINT, USDC, 100.5, 1, 400_000), MINT)] })
+  check('a deep pool with no trade in the hour gives way to a shallower one that traded', idleDeep.headline.pool === 'live' && !idleDeep.flags.some((f) => f.code === 'pool_idle'), JSON.stringify(idleDeep.headline))
+  const allIdle = evaluate({ ...base, pools: [poolRow(pool('idle', MINT, USDC, 98, 1, 2_000_000, 5, 0), MINT)] })
+  check('no deep pool traded in the hour: the deepest, flagged pool_idle', allIdle.headline.pool === 'idle' && allIdle.flags.some((f) => f.code === 'pool_idle' && f.level === 'amber'))
   check('a pool under the liquidity floor never becomes the headline', evaluate({ ...base, pools: [base.pools[1]] }).headline === null)
   check(`under $${MIN_POOL_LIQUIDITY_USD} everywhere: red no_deep_pool`, evaluate({ ...base, pools: [base.pools[1]] }).flags.some((f) => f.code === 'no_deep_pool' && f.level === 'red'))
   check('not on the issuer list: red', evaluate({ ...base, issuer: null }).flags.some((f) => f.code === 'not_on_issuer_list' && f.level === 'red'))

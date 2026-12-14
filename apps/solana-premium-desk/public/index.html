@@ -28,7 +28,7 @@
   <span id="session" class="session"></span>
   <span id="board-age" class="board-age">Board: loading</span>
 </div>
-<div id="headline" class="headline" aria-live="polite" hidden><span id="headline-gap"></span> <strong id="headline-after"></strong></div>
+<div id="headline" class="headline" aria-live="polite" hidden><span id="headline-text"></span></div>
 
 <nav class="tabs" role="tablist">
   <button role="tab" aria-selected="true" data-tab="board">Board</button>
@@ -48,10 +48,10 @@
         <thead>
           <tr>
             <th>Token</th>
-            <th class="num">Pool price<span class="src">GeckoTerminal</span></th>
+            <th class="num">Pool price<span class="src"><a href="https://www.geckoterminal.com" target="_blank" rel="noopener">GeckoTerminal</a></span></th>
             <th class="num">Share x multiplier<span class="src">issuer (Backed)</span></th>
             <th class="num premium-heading"><button id="premium-sort" type="button" title="Change premium sort: reliable first (no thin, idle or disagreeing pools, by absolute premium), absolute, high to low, low to high">Premium <span id="sort-mark">reliable first</span></button></th>
-            <th class="num">Pool depth<span class="src">GeckoTerminal</span></th>
+            <th class="num">Pool depth<span class="src"><a href="https://www.geckoterminal.com" target="_blank" rel="noopener">GeckoTerminal</a></span></th>
             <th>Risk</th>
           </tr>
         </thead>
@@ -95,8 +95,8 @@
 </main>
 
 <footer class="foot">
-  <span>On-chain data by <a href="https://www.geckoterminal.com" target="_blank" rel="noopener">GeckoTerminal</a> and
-    price data by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko</a>.
+  <span>On-chain data provided by <a href="https://www.geckoterminal.com" target="_blank" rel="noopener">GeckoTerminal</a>.
+    Price data by <a href="https://www.coingecko.com" target="_blank" rel="noopener">CoinGecko</a>.
     Share quotes and multipliers from the issuer, <a href="https://api.backed.fi/api-docs/" target="_blank" rel="noopener">Backed</a>.
     Mint state from Solana.</span>
   <span class="muted"><a href="https://github.com/Coconatrm/xstocks-premium-desk" target="_blank" rel="noopener">Source code on GitHub</a>. Not investment advice.</span>

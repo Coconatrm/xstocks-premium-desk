@@ -107,7 +107,12 @@ export function evaluate ({ token, issuer, facts, pools, reference, session, iss
   const rows = (pools || []).map((p) => ({ ...p, premium_pct: p.dollar_pool && canPrice ? round(premiumPct(p.price_usd, reference.price, m), 3) : null }))
   const eligible = rows.filter((p) => p.dollar_pool && p.price_usd > 0 && (p.liquidity_usd || 0) >= MIN_POOL_LIQUIDITY_USD)
     .sort((x, y) => (y.liquidity_usd || 0) - (x.liquidity_usd || 0))
-  const head = eligible[0] || null
+  // The headline is the deepest eligible pool that traded in the last hour: a deep pool nobody trades keeps the price
+  // of its last trade, which a real order does not get (audit 14.12: MCDx at -1.39% in an idle pool, -0.03..-0.11% in
+  // the pools that trade, +0.03% left after a real $1,000 buy). With no such pool, the deepest is used and flagged.
+  const active = eligible.find((p) => p.tx_h1 > 0) || null
+  const head = active || eligible[0] || null
+  if (head && !active) flag('pool_idle', 'amber', 'No deep pool traded in the last hour: the premium is the price of the last trade, not of an order now.')
   if (!head) flag('no_deep_pool', 'red', `No pool against a dollar stable or SOL holds $${MIN_POOL_LIQUIDITY_USD.toLocaleString('en-US')} or more.`)
   else {
     if (head.liquidity_usd < THIN_POOL_USD) flag('thin_pool', 'amber', `The deepest pool holds $${Math.round(head.liquidity_usd).toLocaleString('en-US')}: a large order moves the price.`)
@@ -126,7 +131,7 @@ export function evaluate ({ token, issuer, facts, pools, reference, session, iss
     price_basis: PRICE_BASIS,
     reference: reference ? { price: reference.price, age_s: refAge, source: reference.source, carried: Boolean(reference.carried) } : null,
     session: session || null,
-    headline: head ? { pool: head.pool, dex: head.dex, price_usd: head.price_usd, liquidity_usd: head.liquidity_usd, premium_pct: head.premium_pct, tx_h24: head.tx_h24 } : null,
+    headline: head ? { pool: head.pool, dex: head.dex, price_usd: head.price_usd, liquidity_usd: head.liquidity_usd, premium_pct: head.premium_pct, tx_h1: head.tx_h1, tx_h24: head.tx_h24 } : null,
     pools: rows,
     flags,
     worst: flags.some((f) => f.level === 'red') ? 'red' : flags.some((f) => f.level === 'amber') ? 'amber' : 'ok',

@@ -26,14 +26,35 @@ function applyTheme (value) {
 themeButton.textContent = 'Theme: ' + currentTheme()
 themeButton.addEventListener('click', () => applyTheme(currentTheme() === 'dark' ? 'light' : 'dark'))
 
-const NOISY = new Set(['thin_pool', 'pool_inactive', 'pools_disagree'])
+// Every API read goes through this: a non-JSON answer (a CDN error page) becomes an error code the page can word,
+// never an exception that ends in "Quote failed." (audit 14.12).
+async function getJson (url) {
+  try {
+    const response = await fetch(url)
+    try { return await response.json() } catch (_) { return { ok: false, error: 'http_error', status: response.status } }
+  } catch (_) { return { ok: false, error: 'http_error' } }
+}
+
+// An attribution line with the provider's name linked, as the CoinGecko attribution guide asks, next to the data.
+const CG = ['CoinGecko', 'https://www.coingecko.com']
+const GT = ['GeckoTerminal', 'https://www.geckoterminal.com']
+function attr (...parts) {
+  const box = el('div', 'attr')
+  for (const part of parts) {
+    if (typeof part === 'string') { box.append(document.createTextNode(part)); continue }
+    const a = el('a', null, part[0]); a.href = part[1]; a.target = '_blank'; a.rel = 'noopener'; box.append(a)
+  }
+  return box
+}
+
+const NOISY = new Set(['thin_pool', 'pool_inactive', 'pool_idle', 'pools_disagree'])
 const noisy = (r) => r.flags.some((f) => NOISY.has(f.code) || (f.level === 'red' && f.code !== 'market_not_regular'))
 const SORT_LABEL = { reliable: 'reliable first', absolute: '|absolute|', high: 'high to low', low: 'low to high' }
 
 const SHORT = {
   not_on_issuer_list: 'not issuer\'s', issuer_halted: 'halted', mint_paused: 'paused', no_reference: 'no share price', no_multiplier: 'no multiplier',
   market_not_regular: 'market', reference_stale: 'old quote', reference_carried: 'held quote', no_deep_pool: 'no deep pool', thin_pool: 'thin',
-  pool_inactive: 'no trades 24h', pools_disagree: 'pools disagree', multiplier_change_pending: 'multiplier change', multiplier_mismatch: 'multiplier mismatch',
+  pool_inactive: 'no trades 24h', pool_idle: 'idle 1h', pools_disagree: 'pools disagree', multiplier_change_pending: 'multiplier change', multiplier_mismatch: 'multiplier mismatch',
   permanent_delegate: 'issuer delegate', pools_unavailable: 'no pool data', mint_unknown: 'mint unknown', issuer_status_unknown: 'issuer status unknown', issuer_list_stale: 'issuer list stale',
 }
 
@@ -155,12 +176,12 @@ function openDetail (r) {
   const kv = el('dl', 'kv')
   const add = (k, v) => kv.append(el('dt', null, k), el('dd', null, v))
   add('Premium (deepest pool)', pct(r.headline?.premium_pct))
-  add(r.reference?.source === 'alpaca_last_close' ? 'Share price (last close)' : 'Share price (issuer)', r.reference ? `${usd(r.reference.price)} ${r.reference.carried ? (r.reference.source === 'alpaca_last_close' ? '(last close of the last session, Alpaca)' : '(held from the last session)') : ''}, ${ago(r.reference.age_s)}` : `none (${r.reference_reason || 'n/a'})`)
-  add('Multiplier', r.multiplier != null ? String(r.multiplier) : 'none')
+  add(r.reference?.source === 'alpaca_last_close' ? 'Share price (last close)' : 'Share price (issuer)', r.reference ? `${usd(r.reference.price)}${r.reference.carried ? (r.reference.source === 'alpaca_last_close' ? ' (last close of the last session, Alpaca)' : ' (held from the last session)') : ''}, ${ago(r.reference.age_s)}` : `none (${r.reference_reason || 'n/a'})`)
+  add('Multiplier', r.multiplier != null ? Number(r.multiplier.toFixed(6)).toString() : 'none')
   add('CoinGecko price (all venues)', r.coingecko?.price_usd != null ? usd(r.coingecko.price_usd) : 'n/a')
   add('Issuer trading period', r.issuer_state ? `${r.issuer_state.period}${r.issuer_state.open_now ? ', open' : ', closed'}` : 'not on the issuer\'s list')
   body.append(kv)
-  body.append(el('div', 'attr', 'Price data by CoinGecko; share quote and multiplier from Backed.'))
+  body.append(attr('Price data by ', CG, '. Share quote and multiplier from Backed.'))
 
   body.append(el('h3', null, 'Cost to trade now'))
   const quoteBox = el('div', 'quote-box')
@@ -189,7 +210,7 @@ function openDetail (r) {
     quoteOut.textContent = 'Getting a Jupiter quote...'
     try {
       const params = new URLSearchParams({ mint: r.mint, side: quoteSide, size_usd: String(quoteSize) })
-      const j = await fetch('/api/quote?' + params).then((response) => response.json())
+      const j = await getJson('/api/quote?' + params)
       quoteOut.replaceChildren()
       if (!j.ok) { quoteOut.append(el('div', 'flag amber', window.DeskPlain.errorText(j.error, j.retry_after_s))); return }
       const values = el('dl', 'kv')
@@ -242,7 +263,7 @@ function openDetail (r) {
   }
   t.append(tb)
   body.append(t)
-  body.append(el('div', 'attr', 'On-chain data by GeckoTerminal. Only pools against a dollar stable or SOL with $10k or more count toward the premium.'))
+  body.append(attr('On-chain data provided by ', GT, '. Only pools against a dollar stable or SOL with $10k or more count toward the premium.'))
 
   body.append(el('h3', null, 'Look-alikes'))
   const out = el('div', 'muted', 'Tokens on Solana trading under this symbol with another mint.')
@@ -250,12 +271,12 @@ function openDetail (r) {
   btn.addEventListener('click', async () => {
     btn.disabled = true; out.textContent = 'Searching CoinGecko onchain pools...'
     try {
-      const j = await fetch('/api/lookalikes?symbol=' + encodeURIComponent(r.symbol)).then((x) => x.json())
+      const j = await getJson('/api/lookalikes?symbol=' + encodeURIComponent(r.symbol))
       if (!j.ok) { out.textContent = j.error === 'rate_limited' ? window.DeskPlain.errorText(j.error, j.retry_after_s) : 'CoinGecko did not answer: ' + (j.error || 'error'); return }
       out.replaceChildren()
       if (!j.lookalikes.length) out.append(el('div', 'flag info', 'No other mint found trading under this symbol in the pools CoinGecko returned.'))
-      for (const x of j.lookalikes) out.append(el('div', 'flag red', `${x.mint}: ${x.pools} pool(s), ${depth(x.liquidity_usd)}. Not the issuer's mint.`))
-      out.append(el('div', 'attr', 'Source: GeckoTerminal pool search; identity from the issuer\'s list.'))
+      for (const x of j.lookalikes) out.append(el('div', 'flag amber', `${x.mint}: ${x.pools} pool(s), ${depth(x.liquidity_usd)}. Not an xStock: not on the issuer's list, possibly another issuer's product.`))
+      out.append(attr('Source: ', GT, ' pool search; identity from the issuer\'s list.'))
     } catch (_) { out.textContent = 'Search failed.' } finally { btn.disabled = false }
   })
   body.append(btn, out)
@@ -266,7 +287,7 @@ function openDetail (r) {
   bbtn.addEventListener('click', async () => {
     bbtn.disabled = true; bout.textContent = 'Fetching pool candles from CoinGecko and share bars from Alpaca...'
     try {
-      const j = await fetch('/api/backtest?mint=' + encodeURIComponent(r.mint)).then((x) => x.json())
+      const j = await getJson('/api/backtest?mint=' + encodeURIComponent(r.mint))
       bout.replaceChildren()
       if (!j.ok) { bout.append(el('div', 'flag amber', j.note || window.DeskPlain.errorText(j.error, j.retry_after_s))); return }
       drawBacktest(bout, j)
@@ -305,7 +326,7 @@ function drawBacktest (box, j) {
     : 'No pool at or above the floor: nothing to trade.'))
   for (const n of j.notes || []) box.append(el('div', 'attr', n))
   box.append(el('div', 'flag info', 'A return includes the share\'s own move while the position was open; "premium closed" is the part that came from the premium. Past hours are not a forecast. Not advice.'))
-  box.append(el('div', 'attr', 'Pool candles: GeckoTerminal (CoinGecko onchain). Share bars: Alpaca. Multipliers: Backed.'))
+  box.append(attr('Pool candles: on-chain data provided by ', GT, '. Share bars: Alpaca. Multipliers: Backed.'))
 }
 
 const closeDetail = () => { $('#detail').hidden = true; if (quoteAgeTimer) { clearInterval(quoteAgeTimer); quoteAgeTimer = null } }
@@ -332,22 +353,17 @@ async function drawHeadline (b) {
   const box = $('#headline')
   const row = window.DeskPlain.pickHeadline(b?.rows)
   if (!row) { box.hidden = true; headlineKey = null; return }
-  const first = window.DeskPlain.headlineText(row, null)
-  if (!first) { box.hidden = true; headlineKey = null; return }
-  const key = row.mint + ':' + first.side
-  $('#headline-gap').textContent = first.gap
-  box.hidden = false
+  const side = window.DeskPlain.sideFor(row)
+  const key = row.mint + ':' + side + ':' + row.headline.premium_pct
   if (key === headlineKey) return
   headlineKey = key
-  $('#headline-after').textContent = 'Checking what a real $1,000 Jupiter ' + first.side + ' leaves...'
-  try {
-    const params = new URLSearchParams({ mint: row.mint, side: first.side, size_usd: '1000' })
-    const q = await fetch('/api/quote?' + params).then((r) => r.json())
-    if (headlineKey !== key) return
-    const text = window.DeskPlain.headlineText(row, q)
-    $('#headline-after').textContent = text?.after || ''
-    if (!text?.after) headlineKey = null
-  } catch (_) { if (headlineKey === key) { $('#headline-after').textContent = ''; headlineKey = null } }
+  // Nothing is shown until the quote is in: without it the gap is a pool print, and a failed quote shows nothing.
+  const q = await getJson('/api/quote?' + new URLSearchParams({ mint: row.mint, side, size_usd: '1000' }))
+  if (headlineKey !== key) return
+  const text = window.DeskPlain.headlineText(row, q)
+  if (!text) { box.hidden = true; headlineKey = null; return }
+  $('#headline-text').textContent = text
+  box.hidden = false
 }
 
 async function load () {

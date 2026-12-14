@@ -139,8 +139,13 @@ export const poolOhlcv = (cg, pool, { timeframe = 'hour', aggregate = 1, beforeT
   cg.onchain(`/networks/solana/pools/${encodeURIComponent(pool)}/ohlcv/${timeframe}?aggregate=${aggregate}&limit=${limit}&currency=usd&token=${encodeURIComponent(token)}` +
     (beforeTs ? `&before_timestamp=${Math.floor(beforeTs)}` : ''))
 
-/** The attribution line the page puts next to each kind of number (CoinGecko brand attribution guide). */
+/**
+ * The attribution line the page puts next to each kind of number, in the wording of the CoinGecko brand attribution
+ * guide (brand.coingecko.com/resources/attribution-guide, read 14.12.2026): "Price data by CoinGecko" linked to
+ * www.coingecko.com, "On-chain data provided by GeckoTerminal" linked to www.geckoterminal.com. /en/api is the guide's
+ * target for "Powered by CoinGecko API" only.
+ */
 export const ATTRIBUTION = Object.freeze({
-  coingecko: { text: 'Price data by CoinGecko', href: 'https://www.coingecko.com/en/api' },
-  geckoterminal: { text: 'On-chain data by GeckoTerminal', href: 'https://www.geckoterminal.com' },
+  coingecko: { text: 'Price data by CoinGecko', link_text: 'CoinGecko', href: 'https://www.coingecko.com' },
+  geckoterminal: { text: 'On-chain data provided by GeckoTerminal', link_text: 'GeckoTerminal', href: 'https://www.geckoterminal.com' },
 })
