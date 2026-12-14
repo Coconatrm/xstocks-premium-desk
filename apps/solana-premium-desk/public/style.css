@@ -130,7 +130,7 @@ html[data-theme="linen"] {
 @font-face { font-family: "Martian Mono"; src: url("/fonts/martian-mono-latin.woff2") format("woff2"); font-display: swap; }
 * { box-sizing: border-box; }
 html { background: var(--background); }
-body { margin: 0; background: var(--background); color: var(--text); font: 14px/1.45 Inter, "Segoe UI Variable Display", "Segoe UI", "Helvetica Neue", Arial, sans-serif; }
+body { margin: 0; background: var(--background); color: var(--text); font: 14px/1.45 Inter, "Segoe UI Variable Text", "Segoe UI Variable Display", "Segoe UI", "Helvetica Neue", Arial, sans-serif; font-weight: 460; }
 a { color: var(--accent); }
 button, input { font: inherit; }
 button { cursor: pointer; }
@@ -285,7 +285,7 @@ html[data-theme="linen"] .trap { border-radius: 10px; }
 
 /* Linen, the calm theme (owner 2026-12-14): for readers who find the bright theme loud. No hard dark rules, no offset
    shadows, softer corners and weights; the colours come from the tokens above. */
-html[data-theme="linen"] body { font-weight: 400; }
+html[data-theme="linen"] body { font-weight: 460; }
 html[data-theme="linen"] .theme-toggle, html[data-theme="linen"] .product-link, html[data-theme="linen"] .site-nav a { color: var(--text); }
 html[data-theme="linen"] .top { background: var(--surface); color: var(--text); border-bottom: 1px solid var(--border); }
 html[data-theme="linen"] .top p, html[data-theme="linen"] .tagline { color: var(--muted-text); }
