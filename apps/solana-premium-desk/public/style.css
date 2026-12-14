@@ -333,7 +333,13 @@ th.risk[data-tip]:hover::after, td.risk [data-tip]:hover::after, td.risk [data-t
 /* Dark theme: the header stays dark with the page (two outside audits on 14.12 read a cream header over a dark page
    as a theme that did not finish switching). Cream text on the raised surface, the cream-and-orange logo. */
 html[data-theme="dark"] .top { background: var(--surface); color: var(--text); border-bottom: 1px solid var(--border); }
-@media (prefers-color-scheme: dark) { html:not([data-theme]) .top { background: var(--surface); color: var(--text); border-bottom: 1px solid var(--border); } }
+html[data-theme="dark"] .top .sub { color: var(--muted-text); }
+html[data-theme="dark"] .product-link, html[data-theme="dark"] .theme-toggle { color: var(--text); }
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme]) .top { background: var(--surface); color: var(--text); border-bottom: 1px solid var(--border); }
+  html:not([data-theme]) .top .sub { color: var(--muted-text); }
+  html:not([data-theme]) .product-link, html:not([data-theme]) .theme-toggle { color: var(--text); }
+}
 /* A board row is opened from the keyboard too (Enter or Space): it shows where focus is, like the buttons do. */
 #board tbody tr:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
 /* The risk tags open the token's details as the row does: they say so on hover. */
