@@ -42,9 +42,9 @@ const QUOTE_CACHE_MAX = 200
 const QUOTE_WAITING_MAX = 5
 const BOARD_MAX_AGE_MS = 24 * 3600e3
 const STATIC_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
-const STATIC_FILES = new Set(['index.html', 'style.css', 'app.js', 'theme.js', 'plain.js', 'fonts/martian-mono-latin.woff2'])
+const STATIC_FILES = new Set(['index.html', 'style.css', 'app.js', 'theme.js', 'plain.js', 'favicon.svg', 'og.jpg', 'fonts/martian-mono-latin.woff2'])
 
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.woff2': 'font/woff2' }
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.woff2': 'font/woff2' }
 const send = (res, code, body, type = 'application/json; charset=utf-8', headers = {}) => {
   res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...headers })
   res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body))
@@ -252,7 +252,7 @@ export function createHttpServer ({ desk, backtester, cg, jupiter, reference = n
         if (!row || !row.ticker) return send(res, 404, { error: 'not_on_board', note: 'Backtests run for tokens on the board that are on the issuer list.' })
         return send(res, 200, await backtester.run({ mint: row.mint, symbol: row.symbol, ticker: row.ticker, multiplier: row.multiplier }))
       }
-      const rel = url.pathname === '/' ? 'index.html' : url.pathname.slice(1)
+      const rel = url.pathname === '/' ? 'index.html' : url.pathname === '/favicon.ico' ? 'favicon.svg' : url.pathname.slice(1)
       if (!STATIC_FILES.has(rel)) return send(res, 404, { error: 'not_found' })
       const file = path.normalize(path.join(publicDir, rel))
       if (!file.startsWith(publicDir + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return send(res, 404, { error: 'not_found' })
