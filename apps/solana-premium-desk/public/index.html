@@ -40,7 +40,6 @@
   <span id="session" class="session"></span>
   <span id="board-age" class="board-age">Board: loading</span>
 </div>
-<div id="headline" class="headline" aria-live="polite" hidden><span id="headline-text"></span></div>
 
 <nav class="tabs" role="tablist">
   <button role="tab" aria-selected="true" data-tab="board">Board</button>
@@ -50,6 +49,7 @@
 <main>
   <div id="stale-banner" class="stale-banner" hidden>The board refresh failed. Showing the last successful board.</div>
   <section id="board-tab">
+    <div id="headline" class="headline" aria-live="polite" hidden></div>
     <div class="toolbar">
       <label class="chk"><input type="checkbox" id="hide-red"> Hide rows with a red flag</label>
       <label class="chk"><input type="checkbox" id="only-deep" checked> Only tokens with a pool over $10k</label>
@@ -64,7 +64,7 @@
             <th class="num">Share x multiplier<span class="src">issuer (Backed)</span></th>
             <th class="num premium-heading"><button id="premium-sort" type="button" title="Change premium sort: reliable first (no thin, idle or disagreeing pools, by absolute premium), absolute, high to low, low to high">Premium <span id="sort-mark">reliable first</span></button></th>
             <th class="num">Pool depth<span class="src"><a href="https://www.geckoterminal.com" target="_blank" rel="noopener">GeckoTerminal</a></span></th>
-            <th>Risk</th>
+            <th class="risk">Risk</th>
           </tr>
         </thead>
         <tbody></tbody>
@@ -85,10 +85,12 @@
         Token-2022 mint on Solana, which carries the same number. CoinGecko prices one raw token, so the multiplier is applied; leaving it out shows
         a dividend payer at a "premium" that is pure arithmetic.</p>
       <h2>The first line</h2>
-      <p>Above the board, one sentence: the widest premium or discount among rows with no red flag, a pool of $50,000 or more
+      <p>Above the board, one card: the widest premium or discount among rows with no red flag, a pool of $50,000 or more
         and no thin, idle or disagreeing pools, and what a real $1,000 Jupiter trade prices it at right now (a buy for a
-        discount, a sell for a premium). It is written only once that quote is in; without a quote there is no sentence,
-        because a pool print alone is not a price you can get.</p>
+        discount, a sell for a premium). It is shown only once that quote is in; without a quote there is no card,
+        because a pool print alone is not a price you can get. While the US market is closed (overnight, the weekend, a
+        holiday) every premium is against a held share price, so the card says the market is closed and when pricing is
+        live again instead.</p>
       <h2>The order of the board</h2>
       <p><em>Reliable first</em>: rows whose pool is not thin, idle or disagreeing come first, by the size of the premium;
         the rest follow. Clicking the Premium header cycles to absolute premium, highest first and lowest first.</p>

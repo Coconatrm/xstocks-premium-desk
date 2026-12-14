@@ -55,5 +55,13 @@ check('a gap that survives the trade', /sell still prices it at \+0\.40%\./.test
 check('no advice words', !/to buy|to sell into|discount to|premium to/.test(gone + kept))
 check('a non-JSON answer has a sentence', /could not answer/.test(P.errorText('http_error')))
 
+const parts = P.headlineParts(row('MCDx', -1.39, 4e5), { ok: true, side: 'buy', size_usd: 1000, premium_after_cost_pct: 0.03 })
+check('headline parts: the card gets both numbers and the verdict', parts && parts.board === '−1.39%' && parts.after === '+0.03%' && parts.survives === false && parts.size === '$1,000', parts)
+check('headline parts: no quote, no card', P.headlineParts(row('A', -1, 4e5), null) === null)
+check('closed text: a regular session is not closed', P.closedText({ session: 'regular', reason: 'regular' }) === null && P.closedText(undefined) === null)
+const wk = P.closedText({ session: 'closed', reason: 'weekend', next_open_ms: Date.parse('2026-12-21T09:00:00Z') })
+check('closed text: weekend says why and when', wk && wk.why === 'the weekend' && wk.opens === 'Mon 09:00 UTC' && wk.text.includes('Live again Mon 09:00 UTC'), wk)
+const hol = P.closedText({ session: 'closed', reason: 'holiday: Christmas Day' })
+check('closed text: a holiday names it; no open time, no promise', hol && hol.why === 'Christmas Day' && hol.opens === null && !hol.text.includes('Live again'), hol)
 console.log(`plain: ${passed} passed, ${failed} failed`)
 if (failed) process.exit(1)

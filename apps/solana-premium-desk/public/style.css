@@ -114,7 +114,7 @@ h1 { margin: 0; font-size: 24px; font-weight: 900; letter-spacing: -.045em; }
 .header-tools { display: flex; align-items: center; gap: 10px; flex: none; }
 .product-link, .theme-toggle { padding: 7px 10px; border: 1px solid var(--background); background: transparent; color: var(--surface); text-decoration: none; }
 .theme-toggle:hover, .product-link:hover { border-color: var(--accent); }
-.status-line { display: flex; align-items: center; gap: 10px 18px; flex-wrap: wrap; padding: 10px 24px; border-bottom: 3px solid var(--text); background: var(--fill); color: var(--fill-text); font-size: 12px; font-weight: 700; }
+.status-line { display: flex; align-items: center; gap: 10px 18px; flex-wrap: wrap; padding: 10px 36px; border-bottom: 3px solid var(--text); background: var(--fill); color: var(--fill-text); font-size: 12px; font-weight: 700; }
 .session { font-weight: 700; color: var(--text); }
 .session.red, .session.amber, .session.ok { color: var(--fill-text); }
 .board-age { margin-left: auto; }
@@ -123,7 +123,9 @@ h1 { margin: 0; font-size: 24px; font-weight: 900; letter-spacing: -.045em; }
 .tabs button[aria-selected="true"] { border-bottom-color: var(--accent); color: var(--text); }
 main { position: relative; padding: 16px 24px 32px; }
 .stale-banner { margin-bottom: 12px; padding: 10px 12px; border: 1px solid var(--flag-red); border-radius: 8px; background: var(--flag-red-bg); color: var(--flag-red); font-weight: 700; }
-.toolbar { display: flex; align-items: center; gap: 12px 18px; flex-wrap: wrap; margin-bottom: 10px; }
+/* One text edge for the page: blocks sit at 24px, their text at 36px (the table's cell padding), so the status line,
+   the headline card, the tabs, the toolbar and the first column all start on the same line. */
+.toolbar { display: flex; align-items: center; gap: 12px 18px; flex-wrap: wrap; margin-bottom: 10px; padding: 0 12px; }
 .chk { display: flex; align-items: center; gap: 6px; color: var(--muted-text); cursor: pointer; }
 .meta { margin-left: auto; color: var(--muted-text); font-size: 12px; }
 .table-wrap { overflow: hidden; border-block: 3px solid var(--text); background: var(--surface); }
@@ -131,7 +133,8 @@ table { width: 100%; border-collapse: collapse; }
 th, td { padding: 11px 12px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
 th { color: var(--muted-text); font-size: 12px; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; white-space: nowrap; }
 th .src { display: block; font-size: 10px; font-weight: 400; }
-th button { border: 0; background: none; color: inherit; font-weight: inherit; }
+th button { padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; text-align: inherit; cursor: pointer; }
+th.risk, td.risk { padding-left: 32px; }
 .premium-heading { border-inline: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
 #sort-mark { display: block; color: var(--accent); font-size: 10px; }
 tbody tr { cursor: pointer; }
@@ -159,7 +162,7 @@ tbody tr:last-child td { border-bottom: 0; }
 .btn { padding: 8px 12px; border: 0; border-radius: 8px; background: var(--fill); color: var(--fill-text); font-weight: 800; }.btn:disabled { opacity: .5; cursor: default; }
 .quote-box { padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--background); }.quote-box.stale { border-color: var(--flag-amber); background: var(--flag-amber-bg); }.quote-controls { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }.quote-choice { border: 1px solid var(--border); background: var(--surface); color: var(--text); }.quote-choice[aria-pressed="true"] { border-color: var(--text); background: var(--fill); color: var(--fill-text); }
 .attr, .muted { color: var(--muted-text); }.attr { margin-top: 5px; font-size: 11px; }
-.foot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 17px 24px 28px; border-top: 1px solid var(--border); color: var(--muted-text); font-size: 12px; }
+.foot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 17px 36px 28px; border-top: 1px solid var(--border); color: var(--muted-text); font-size: 12px; }
 
 @media (max-width: 699px) {
   .top { align-items: flex-start; flex-wrap: wrap; gap: 12px; }.brand { flex: 1 1 100%; }.top, main, .tabs, .foot, .status-line { padding-left: 14px; padding-right: 14px; }.brand { align-items: flex-start; }.mark { width: 30px; height: 30px; }.header-tools { width: 100%; justify-content: flex-end; }.status-line { align-items: flex-start; }.board-age { margin-left: 0; }
@@ -172,11 +175,21 @@ tbody tr:last-child td { border-bottom: 0; }
   .detail .mini th, .detail .mini td { display: table-cell; padding: 4px 8px; white-space: nowrap; } .detail .mini td::before { content: none; }
 }
 
-/* The headline of the day and the backtest's one-line verdict. */
-.headline { padding: 12px 24px; border-bottom: 3px solid var(--text); font-size: 15px; line-height: 1.45; }
-.headline strong { font-weight: 700; }
+/* The headline card (the widest gap, or a closed market) and the backtest's one-line verdict. */
+.headline { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; margin: 0 0 14px; padding: 12px 11px; border: 1px solid var(--border); background: var(--surface); }
+.headline[hidden] { display: none; }
+.headline-cell { display: flex; flex-direction: column; gap: 2px; }
+.headline-label { color: var(--muted-text); font-size: 12px; }
+.headline-value { font-size: 20px; font-weight: 800; line-height: 1.2; }
+.headline-value.prem { font-size: 22px; }
+.headline-arrow { color: var(--muted-text); font-size: 20px; }
+.headline-chip { margin-left: auto; padding: 3px 10px; border: 1px solid var(--border); font-size: 13px; }
+.headline-chip.holds { border-color: var(--gain); color: var(--gain); }
+.headline-chip.gone { color: var(--muted-text); }
+.headline-note { flex-basis: 100%; margin: 0; color: var(--muted-text); font-size: 13px; }
+.headline.is-closed .headline-value { font-size: 17px; }
 .bt-verdict { margin: 4px 0 10px; font-size: 15px; font-weight: 700; line-height: 1.4; }
-@media (max-width: 720px) { .headline { padding: 10px 14px; font-size: 14px; } }
+@media (max-width: 720px) { .headline { gap: 8px 16px; padding: 10px 12px; } .headline-arrow { display: none; } .headline-chip { margin-left: 0; } .toolbar { padding: 0; } tbody td.risk { padding-left: 0; } }
 
 .not-found { max-width: 40rem; margin: 15vh auto; padding: 0 20px; }
 

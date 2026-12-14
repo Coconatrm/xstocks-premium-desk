@@ -11,7 +11,7 @@
 import { categoryMarkets, coinsListWithPlatforms, tokenPools, searchPools, ATTRIBUTION } from './coingecko.mjs'
 import { poolRows, mintOf } from './pools.mjs'
 import { fetchOfficialList } from './backed.mjs'
-import { usEquitySession } from './session.mjs'
+import { usEquitySession, nextSessionOpen } from './session.mjs'
 import { evaluate } from './premium.mjs'
 
 export const CATEGORY = 'xstocks-ecosystem'
@@ -92,7 +92,9 @@ export function createDesk ({ cg, solana, reference, fetchImpl = fetch, now = ()
     }
 
     const nowMs = now()
-    const session = usEquitySession(nowMs)
+    const sessionNow = usEquitySession(nowMs)
+    // A closed board says when it prices live again, so the page can say it instead of going blank.
+    const session = sessionNow.session === 'closed' ? { ...sessionNow, next_open_ms: nextSessionOpen(nowMs) } : sessionNow
     // Rows are built BUILD_CONCURRENCY at a time (audit 14.12: one by one took 70-131 s for 60 tokens, so the share
     // prices at the start of a build were minutes old by its end). The order of the board stays the universe's order.
     const buildRow = async (u) => {

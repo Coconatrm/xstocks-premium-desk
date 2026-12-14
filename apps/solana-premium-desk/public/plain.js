@@ -3,6 +3,8 @@
 //   backtestVerdict(result)        a /api/backtest result -> one sentence over the whole grid
 //   pickHeadline(rows)             the board row with the widest premium a trader could act on, or null
 //   headlineText(row, quote)       that row and a /api/quote answer -> one sentence, or null without a usable quote
+//   headlineParts(row, quote)      the same, as the pieces the headline card lays out
+//   closedText(session)            a closed board -> why, and when it prices live again
 // Every number comes from the answer it is given; a missing number gives no sentence, never a guess.
 ;(function (root) {
   'use strict'
@@ -69,17 +71,36 @@
 
   // One sentence, written only once a real quote is in: the board's gap alone is a pool print, not a price an order
   // gets (audit 14.12), so it is never shown without what a trade leaves of it. Descriptive, not advice.
-  function headlineText (row, quote) {
+  function headlineParts (row, quote) {
     const p = row?.headline?.premium_pct
     if (!isNum(p) || !row.symbol) return null
     const left = quote?.ok ? quote.premium_after_cost_pct : null
     if (!isNum(left) || !isNum(quote.size_usd) || (quote.side !== 'buy' && quote.side !== 'sell')) return null
-    const size = '$' + quote.size_usd.toLocaleString('en-US')
     // The gap survives when what is left keeps the sign of the gap: still below the share on a buy, above it on a sell.
-    const survives = p < 0 ? left < 0 : left > 0
-    return `Widest gap now: ${row.symbol} at ${pct(p)} against its share in its pool. A real ${size} Jupiter ${quote.side} ` +
-      (survives ? `still prices it at ${pct(left)}.` : `prices it at ${pct(left)}: the gap is gone.`)
+    return { symbol: row.symbol, board: pct(p), board_sign: Math.sign(p), side: quote.side, size: '$' + quote.size_usd.toLocaleString('en-US'),
+      after: pct(left), after_sign: Math.sign(left), survives: p < 0 ? left < 0 : left > 0 }
+  }
+  function headlineText (row, quote) {
+    const h = headlineParts(row, quote)
+    if (!h) return null
+    return `Widest gap now: ${h.symbol} at ${h.board} against its share in its pool. A real ${h.size} Jupiter ${h.side} ` +
+      (h.survives ? `still prices it at ${h.after}.` : `prices it at ${h.after}: the gap is gone.`)
   }
 
-  root.DeskPlain = Object.freeze({ errorText, backtestVerdict, pickHeadline, headlineText, sideFor })
+  // A closed US market: every premium is against a held share price, so there is no live gap to show. Says why and,
+  // when the board knows it, when pricing is live again (pre-market opens), in UTC like the rest of the page.
+  const WHY = { weekend: 'the weekend', overnight: 'overnight' }
+  function closedText (session) {
+    if (session?.session !== 'closed') return null
+    const reason = String(session.reason || '')
+    const why = WHY[reason] || (reason.startsWith('holiday: ') ? reason.slice(9) : 'closed')
+    const head = `US market closed (${why}): every premium is against the last share price, so there is no live gap to price.`
+    const at = session.next_open_ms
+    if (!isNum(at)) return { title: 'US market closed', why, text: head, opens: null }
+    const d = new Date(at)
+    const opens = d.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' }) + ' ' + d.toISOString().slice(11, 16) + ' UTC'
+    return { title: 'US market closed', why, text: head + ` Live again ${opens}, when pre-market opens.`, opens }
+  }
+
+  root.DeskPlain = Object.freeze({ errorText, backtestVerdict, pickHeadline, headlineText, headlineParts, closedText, sideFor })
 })(typeof window !== 'undefined' ? window : globalThis)

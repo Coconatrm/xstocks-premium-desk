@@ -63,6 +63,23 @@ export function usEquitySession (ms, cal = NYSE_CALENDAR) {
 const prevDate = (d) => new Date(Date.parse(d + 'T12:00:00Z') - 86400e3).toISOString().slice(0, 10)
 const nextDate = (d) => new Date(Date.parse(d + 'T12:00:00Z') + 86400e3).toISOString().slice(0, 10)
 
+/**
+ * When the desk prices live again: the next 04:00 New York (pre-market opens) on a trading day after `ms`, or null
+ * when the calendar runs out. Used only to tell a reader of a closed board when to come back.
+ */
+export function nextSessionOpen (ms, cal = NYSE_CALENDAR) {
+  if (!Number.isFinite(ms)) return null
+  let d = newYorkClock(ms).date
+  for (let k = 0; k < 14; k++, d = nextDate(d)) {
+    const kind = dayKind(d, cal)
+    if (kind == null) return null
+    if (kind !== 'trading' && kind !== 'early_close') continue
+    const open = etInstant(d, 4 * 60)
+    if (open != null && open > ms) return open
+  }
+  return null
+}
+
 /** The instant of a New York wall date and minute, or null. */
 export function etInstant (date, minutes) {
   const base = Date.parse(date + 'T00:00:00Z')

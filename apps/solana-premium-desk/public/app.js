@@ -123,7 +123,7 @@ function drawBoard () {
     else if (held) span.title = 'US market closed: this premium is against the last session close.'
     pr.append(span)
     const dp = el('td', 'num', r.headline ? depth(r.headline.liquidity_usd) : 'n/a'); dp.dataset.label = 'Pool depth'
-    const rk = el('td'); rk.dataset.label = 'Flags'; const chips = el('div', 'chips')
+    const rk = el('td', 'risk'); rk.dataset.label = 'Flags'; const chips = el('div', 'chips')
     const flags = r.flags.filter((f) => f.level !== 'info')
     if (!flags.length) chips.append(el('span', 'chip ok', 'clear'))
     for (const f of flags.slice(0, 4)) chips.append(chip(f, r))
@@ -161,7 +161,10 @@ function drawLegend (rows) {
   }
 }
 
+// The row the panel was opened from, so closing it hands focus back there and not to a hidden button.
+let detailOpener = null
 function openDetail (r) {
+  if (!$('#detail').contains(document.activeElement)) detailOpener = document.activeElement
   if (quoteAgeTimer) { clearInterval(quoteAgeTimer); quoteAgeTimer = null }
   const body = $('#detail-body')
   body.replaceChildren()
@@ -332,7 +335,14 @@ function drawBacktest (box, j) {
   box.append(attr('Pool candles: on-chain data provided by ', GT, '. Share bars: Alpaca. Multipliers: Backed.'))
 }
 
-const closeDetail = () => { $('#detail').hidden = true; if (quoteAgeTimer) { clearInterval(quoteAgeTimer); quoteAgeTimer = null } }
+const closeDetail = () => {
+  if ($('#detail').hidden) return
+  $('#detail').hidden = true
+  if (quoteAgeTimer) { clearInterval(quoteAgeTimer); quoteAgeTimer = null }
+  const back = detailOpener && detailOpener.isConnected ? detailOpener : document.querySelector('#board tbody tr')
+  if (back && back.focus) back.focus()
+  detailOpener = null
+}
 $('#detail .close').addEventListener('click', closeDetail)
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDetail() })
 for (const id of ['#hide-red', '#only-deep']) $(id).addEventListener('change', drawBoard)
@@ -354,6 +364,19 @@ for (const b of document.querySelectorAll('.tabs button')) {
 let headlineKey = null
 async function drawHeadline (b) {
   const box = $('#headline')
+  const closed = window.DeskPlain.closedText(b?.session)
+  if (closed) {
+    const key = 'closed:' + closed.text
+    if (key === headlineKey) return
+    headlineKey = key
+    box.replaceChildren(headlineCell('Live gap', closed.title, 'closed'), headlineCell('Why', closed.why))
+    if (closed.opens) box.append(headlineCell('Live again', closed.opens))
+    box.append(el('p', 'headline-note', 'Every premium below is against the last share price.'))
+    box.setAttribute('aria-label', closed.text)
+    box.className = 'headline is-closed'
+    box.hidden = false
+    return
+  }
   const row = window.DeskPlain.pickHeadline(b?.rows)
   if (!row) { box.hidden = true; headlineKey = null; return }
   const side = window.DeskPlain.sideFor(row)
@@ -363,10 +386,24 @@ async function drawHeadline (b) {
   // Nothing is shown until the quote is in: without it the gap is a pool print, and a failed quote shows nothing.
   const q = await getJson('/api/quote?' + new URLSearchParams({ mint: row.mint, side, size_usd: '1000' }))
   if (headlineKey !== key) return
-  const text = window.DeskPlain.headlineText(row, q)
-  if (!text) { box.hidden = true; headlineKey = null; return }
-  $('#headline-text').textContent = text
+  const h = window.DeskPlain.headlineParts(row, q)
+  if (!h) { box.hidden = true; headlineKey = null; return }
+  const sign = (s) => (s > 0 ? 'pos' : s < 0 ? 'neg' : '')
+  const arrow = el('span', 'headline-arrow', '→'); arrow.setAttribute('aria-hidden', 'true')
+  box.replaceChildren(
+    headlineCell('Widest gap now', h.symbol, 'symbol'),
+    headlineCell('Pool vs share', h.board, 'prem ' + sign(h.board_sign)),
+    arrow,
+    headlineCell(`Real ${h.size} Jupiter ${h.side}`, h.after, 'prem ' + sign(h.after_sign)),
+    el('span', 'headline-chip ' + (h.survives ? 'holds' : 'gone'), h.survives ? 'gap holds' : 'gap is gone'))
+  box.setAttribute('aria-label', window.DeskPlain.headlineText(row, q))
+  box.className = 'headline'
   box.hidden = false
+}
+function headlineCell (label, value, cls) {
+  const c = el('div', 'headline-cell')
+  c.append(el('span', 'headline-label', label), el('span', 'headline-value' + (cls ? ' ' + cls : ''), value))
+  return c
 }
 
 async function load () {
