@@ -96,6 +96,30 @@ html[data-theme="dark"] {
   --premium-positive: #ff9a68;
   --premium-negative: #65b9ee;
 }
+html[data-theme="linen"] {
+  color-scheme: light;
+  --background: #f5eee8;
+  --surface: #fbf7f3;
+  --text: #3e3835;
+  --muted-text: #675e58;
+  --border: #d6c9bf;
+  --accent: #8f5440;
+  --accent-text: #fbf7f3;
+  --fill: #f3c4aa;
+  --fill-text: #3e3835;
+  --gain: #3b7158;
+  --warn-text: #7d5f27;
+  --flag-red: #fbf7f3;
+  --flag-red-bg: #9c4f48;
+  --flag-amber: #3e3835;
+  --flag-amber-bg: #ead0a8;
+  --flag-ok: #fbf7f3;
+  --flag-ok-bg: #46735e;
+  --flag-info: #fbf7f3;
+  --flag-info-bg: #52708b;
+  --premium-positive: #94503b;
+  --premium-negative: #456883;
+}
 /* shared-theme-tokens:end */
 
 @font-face { font-family: "Martian Mono"; src: url("/fonts/martian-mono-latin.woff2") format("woff2"); font-display: swap; }
@@ -200,3 +224,17 @@ tbody tr:last-child td { border-bottom: 0; }
 
 /* Scrollbars in the theme's own colours: a muted thumb over whatever the element sits on, light or dark. */
 * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--text) 35%, transparent) transparent; }
+
+/* Linen, the calm theme (owner 2026-12-14): for readers who find the bright theme loud. No hard dark rules, no offset
+   shadows, softer corners and weights; the colours come from the tokens above. */
+html[data-theme="linen"] body { font-weight: 400; }
+html[data-theme="linen"] .theme-toggle, html[data-theme="linen"] .product-link { border-color: var(--border); color: var(--text); }
+html[data-theme="linen"] .top { background: var(--surface); color: var(--text); border-bottom: 1px solid var(--border); }
+html[data-theme="linen"] .top p, html[data-theme="linen"] .tagline { color: var(--muted-text); }
+html[data-theme="linen"] .status-line { border-bottom: 1px solid var(--border); font-weight: 600; }
+html[data-theme="linen"] .tabs { border-bottom: 1px solid var(--border); }
+html[data-theme="linen"] .table-wrap { border: 1px solid var(--border); border-radius: 12px; }
+html[data-theme="linen"] .headline { border-radius: 12px; }
+html[data-theme="linen"] .prem { font-weight: 700; }
+html[data-theme="linen"] th { font-weight: 700; }
+html[data-theme="linen"] .btn { border-radius: 10px; box-shadow: none; }

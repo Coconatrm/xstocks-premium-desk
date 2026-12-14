@@ -12,10 +12,12 @@ let quoteAgeTimer = null
 let premiumSort = 'reliable'
 // Default order: rows whose headline premium a trader could act on come first (no thin or idle pool, pools agree,
 // no red flag other than a closed market), then the rest; by absolute premium inside each group.
-// Theme control (owner 2026-12-14): light or dark only. The first visit shows the system's theme; a click switches and is remembered.
+// Theme control (owner 2026-12-14): light, dark and linen (the calm one). The first visit shows the system's theme; a click
+// moves to the next one and is remembered.
+const THEMES = ['light', 'dark', 'linen']
 const themeButton = document.querySelector('#theme-toggle')
 function currentTheme () {
-  try { const value = localStorage.getItem('theme'); if (value === 'light' || value === 'dark') return value } catch {}
+  try { const value = localStorage.getItem('theme'); if (THEMES.includes(value)) return value } catch {}
   return matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
 }
 function applyTheme (value) {
@@ -24,7 +26,7 @@ function applyTheme (value) {
   try { localStorage.setItem('theme', value) } catch {}
 }
 themeButton.textContent = 'Theme: ' + currentTheme()
-themeButton.addEventListener('click', () => applyTheme(currentTheme() === 'dark' ? 'light' : 'dark'))
+themeButton.addEventListener('click', () => applyTheme(THEMES[(THEMES.indexOf(currentTheme()) + 1) % THEMES.length]))
 
 // Every API read goes through this: a non-JSON answer (a CDN error page) becomes an error code the page can word,
 // never an exception that ends in "Quote failed." (audit 14.12).
