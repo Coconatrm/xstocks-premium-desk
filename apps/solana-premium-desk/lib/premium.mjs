@@ -112,7 +112,8 @@ export function evaluate ({ token, issuer, facts, pools, reference, session, iss
   // the pools that trade, +0.03% left after a real $1,000 buy). With no such pool, the deepest is used and flagged.
   const active = eligible.find((p) => p.tx_h1 > 0) || null
   const head = active || eligible[0] || null
-  if (head && !active) flag('pool_idle', 'amber', 'No deep pool traded in the last hour: the premium is the price of the last trade, not of an order now.')
+  // A pool with no trade in 24 h is flagged pool_inactive below; idle-in-the-hour would only repeat it.
+  if (head && !active && head.tx_h24 !== 0) flag('pool_idle', 'amber', 'No deep pool traded in the last hour: the premium is the price of the last trade, not of an order now.')
   if (!head) flag('no_deep_pool', 'red', `No pool against a dollar stable or SOL holds $${MIN_POOL_LIQUIDITY_USD.toLocaleString('en-US')} or more.`)
   else {
     if (head.liquidity_usd < THIN_POOL_USD) flag('thin_pool', 'amber', `The deepest pool holds $${Math.round(head.liquidity_usd).toLocaleString('en-US')}: a large order moves the price.`)

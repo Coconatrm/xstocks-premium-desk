@@ -68,6 +68,8 @@ const base = {
   check('a deep pool with no trade in the hour gives way to a shallower one that traded', idleDeep.headline.pool === 'live' && !idleDeep.flags.some((f) => f.code === 'pool_idle'), JSON.stringify(idleDeep.headline))
   const allIdle = evaluate({ ...base, pools: [poolRow(pool('idle', MINT, USDC, 98, 1, 2_000_000, 5, 0), MINT)] })
   check('no deep pool traded in the hour: the deepest, flagged pool_idle', allIdle.headline.pool === 'idle' && allIdle.flags.some((f) => f.code === 'pool_idle' && f.level === 'amber'))
+  const dead = evaluate({ ...base, pools: [poolRow(pool('dead', MINT, USDC, 98, 1, 2_000_000, 0, 0), MINT)] })
+  check('no trade in 24 h: pool_inactive alone, not also pool_idle', dead.flags.some((f) => f.code === 'pool_inactive') && !dead.flags.some((f) => f.code === 'pool_idle'), JSON.stringify(dead.flags.map((f) => f.code)))
   check('a pool under the liquidity floor never becomes the headline', evaluate({ ...base, pools: [base.pools[1]] }).headline === null)
   check(`under $${MIN_POOL_LIQUIDITY_USD} everywhere: red no_deep_pool`, evaluate({ ...base, pools: [base.pools[1]] }).flags.some((f) => f.code === 'no_deep_pool' && f.level === 'red'))
   check('not on the issuer list: red', evaluate({ ...base, issuer: null }).flags.some((f) => f.code === 'not_on_issuer_list' && f.level === 'red'))
