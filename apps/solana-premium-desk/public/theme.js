@@ -1,2 +1,5 @@
-// The colour theme follows the system. A choice stored by the old theme control is cleared, so nobody stays stuck in it.
-try { localStorage.removeItem('theme') } catch {}
+// Pre-paint: apply a stored light or dark choice; with none, the page follows the system.
+try {
+  const theme = localStorage.getItem('theme')
+  if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme
+} catch {}

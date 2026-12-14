@@ -12,6 +12,20 @@ let quoteAgeTimer = null
 let premiumSort = 'reliable'
 // Default order: rows whose headline premium a trader could act on come first (no thin or idle pool, pools agree,
 // no red flag other than a closed market), then the rest; by absolute premium inside each group.
+// Theme control (owner 2026-12-14): light or dark only. The first visit shows the system's theme; a click switches and is remembered.
+const themeButton = document.querySelector('#theme-toggle')
+function currentTheme () {
+  try { const value = localStorage.getItem('theme'); if (value === 'light' || value === 'dark') return value } catch {}
+  return matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+}
+function applyTheme (value) {
+  document.documentElement.dataset.theme = value
+  themeButton.textContent = 'Theme: ' + value
+  try { localStorage.setItem('theme', value) } catch {}
+}
+themeButton.textContent = 'Theme: ' + currentTheme()
+themeButton.addEventListener('click', () => applyTheme(currentTheme() === 'dark' ? 'light' : 'dark'))
+
 const NOISY = new Set(['thin_pool', 'pool_inactive', 'pools_disagree'])
 const noisy = (r) => r.flags.some((f) => NOISY.has(f.code) || (f.level === 'red' && f.code !== 'market_not_regular'))
 const SORT_LABEL = { reliable: 'reliable first', absolute: '|absolute|', high: 'high to low', low: 'low to high' }
