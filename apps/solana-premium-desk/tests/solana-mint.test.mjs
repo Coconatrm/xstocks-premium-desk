@@ -48,6 +48,7 @@ console.log('endpoints')
     return { calls, fetchImpl }
   }
   const fallback = FALLBACK_RPCS[0].url
+  check('five free public endpoints from three operators', 1 + FALLBACK_RPCS.length === 5)
   {
     const { calls, fetchImpl } = make(new Set())
     const solana = createSolana({ fetchImpl, env: {} })
@@ -58,14 +59,27 @@ console.log('endpoints')
     const { calls, fetchImpl } = make(new Set([PUBLIC_RPC]))
     const solana = createSolana({ fetchImpl, env: {} })
     const out = await solana.mints(mintList)
-    const viaFallback = calls.filter((c) => c.url === fallback)
-    check('a failing public endpoint moves to the fallback, in batches of 10', viaFallback.length === 3 && viaFallback.every((c) => c.n <= 10) && out.size === 25 && out.get('Mint24')?.decimals === 8 && solana.last_endpoint === 'publicnode', JSON.stringify(calls))
+    check('a failing public endpoint moves to the next operator', calls.length === 2 && calls[1].url === fallback && out.size === 25 && out.get('Mint24')?.decimals === 8 && solana.last_endpoint === 'pocket', JSON.stringify(calls))
   }
   {
-    const { fetchImpl } = make(new Set([PUBLIC_RPC, fallback]))
+    const { calls, fetchImpl } = make(new Set([PUBLIC_RPC, FALLBACK_RPCS[0].url]))
+    const out = await createSolana({ fetchImpl, env: {} }).mints(mintList)
+    const viaPublicNode = calls.filter((c) => c.url === 'https://solana-rpc.publicnode.com')
+    check('PublicNode is asked in batches of 10', viaPublicNode.length === 3 && viaPublicNode.every((c) => c.n <= 10) && out.size === 25, JSON.stringify(calls))
+  }
+  {
+    const reserveUrl = 'https://reserve.invalid/?key=RESERVE1'
+    const publics = [PUBLIC_RPC, ...FALLBACK_RPCS.map((e) => e.url)]
+    const { calls, fetchImpl } = make(new Set(publics))
+    const solana = createSolana({ fetchImpl, env: { SOLANA_RPC_RESERVE_URL: reserveUrl } })
+    const out = await solana.mints(mintList)
+    check('five public endpoints, then our reserve last', new Set(calls.map((c) => c.url)).size === 6 && calls.at(-1).url === reserveUrl && out.size === 25 && solana.last_endpoint === 'reserve', JSON.stringify(calls.map((c) => c.url)))
+  }
+  {
+    const { fetchImpl } = make(new Set([PUBLIC_RPC, ...FALLBACK_RPCS.map((e) => e.url)]))
     let error = null
     try { await createSolana({ fetchImpl, env: {} }).mints(mintList) } catch (e) { error = e }
-    check('when every endpoint fails the last error is thrown', error && /publicnode/.test(error.message), String(error?.message))
+    check('when every endpoint fails the last error is thrown', error && /publicnode-2/.test(error.message), String(error?.message))
   }
   {
     const keyedUrl = 'https://keyed.invalid/?api-key=SECRET123'

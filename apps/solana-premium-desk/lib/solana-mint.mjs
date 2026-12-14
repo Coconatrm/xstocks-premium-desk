@@ -9,12 +9,19 @@
 //   permanentDelegate     the issuer can move tokens out of any account (shown as a disclosure, not as a fault).
 //
 // Read through getMultipleAccounts with jsonParsed encoding. SOLANA_RPC_URL replaces the public endpoint (a keyed
-// provider); the URL is never logged. When the first endpoint fails, the read moves to the next free public one, each
-// asked in batches it accepts (checked from the server 14.12: the Solana Foundation endpoint takes 100 accounts a call,
-// PublicNode 10; Ankr, dRPC, OnFinality and Blast now want a key or refuse). SOLANA_RPC_FALLBACK=off keeps one endpoint.
+// provider); the URL is never logged. When an endpoint fails, the read moves to the next free public one, operators
+// alternating, each asked in batches it accepts. Checked from the server 14.12 with the desk's own 60-mint read: the
+// Solana Foundation and Pocket Network take 60 accounts a call, PublicNode 10; Ankr, dRPC, OnFinality, Blast, BlockPI,
+// 1RPC and the Alchemy demo key want a key or refuse. SOLANA_RPC_RESERVE_URL, a keyed endpoint of our own, is asked
+// last. SOLANA_RPC_FALLBACK=off keeps the first endpoint only.
 
 export const PUBLIC_RPC = 'https://api.mainnet-beta.solana.com'
-export const FALLBACK_RPCS = Object.freeze([{ url: 'https://solana-rpc.publicnode.com', label: 'publicnode', batch: 10 }])
+export const FALLBACK_RPCS = Object.freeze([
+  { url: 'https://solana.api.pocket.network', label: 'pocket', batch: 100 },
+  { url: 'https://solana-rpc.publicnode.com', label: 'publicnode', batch: 10 },
+  { url: 'https://api.mainnet.solana.com', label: 'solana-public-2', batch: 100 },
+  { url: 'https://solana.publicnode.com', label: 'publicnode-2', batch: 10 },
+])
 const TIMEOUT_MS = 10_000
 const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : null }
 
@@ -45,10 +52,16 @@ export function mintFacts (value) {
 }
 
 export function createSolana ({ fetchImpl = fetch, env = process.env } = {}) {
-  const keyed = typeof env.SOLANA_RPC_URL === 'string' && env.SOLANA_RPC_URL.trim() ? env.SOLANA_RPC_URL.trim() : null
+  const setting = (name) => typeof env[name] === 'string' && env[name].trim() ? env[name].trim() : null
+  const keyed = setting('SOLANA_RPC_URL')
+  const reserve = setting('SOLANA_RPC_RESERVE_URL')
+  const fallback = env.SOLANA_RPC_FALLBACK !== 'off'
   const endpoints = [
     { url: keyed || PUBLIC_RPC, label: keyed ? 'configured' : 'solana-public', batch: 100 },
-    ...(env.SOLANA_RPC_FALLBACK === 'off' ? [] : FALLBACK_RPCS),
+    // A keyed first endpoint is followed by the public one it replaced, then the other operators.
+    ...(fallback && keyed ? [{ url: PUBLIC_RPC, label: 'solana-public', batch: 100 }] : []),
+    ...(fallback ? FALLBACK_RPCS : []),
+    ...(fallback && reserve ? [{ url: reserve, label: 'reserve', batch: 100 }] : []),
   ]
   const call = async (endpoint, method, params, { signal } = {}) => {
     const requestSignal = signal ? AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]) : AbortSignal.timeout(TIMEOUT_MS)
