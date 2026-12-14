@@ -2,7 +2,7 @@
 //
 // Run: node apps/solana-premium-desk/tests/solana-mint.test.mjs
 
-import { mintFacts } from '../lib/solana-mint.mjs'
+import { mintFacts, createSolana, PUBLIC_RPC, FALLBACK_RPCS } from '../lib/solana-mint.mjs'
 
 let passed = 0, failed = 0
 const failures = []
@@ -31,6 +31,50 @@ console.log('mint authorities')
   const facts = mintFacts(parsed({ decimals: 9, supply: '0', mintAuthority: null, freezeAuthority: null }))
   check('a revoked mint authority is null', facts.mint_authority === null)
   check('a revoked freeze authority is null', facts.freeze_authority === null)
+}
+
+console.log('endpoints')
+{
+  const mintList = Array.from({ length: 25 }, (_, i) => 'Mint' + i)
+  const fakeAccount = { owner: 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb', data: { parsed: { info: { decimals: 8, extensions: [] } } } }
+  const make = (failing) => {
+    const calls = []
+    const fetchImpl = async (url, init) => {
+      const body = JSON.parse(init.body)
+      calls.push({ url, n: body.params[0].length })
+      if (failing.has(url)) return new Response('busy', { status: 503 })
+      return new Response(JSON.stringify({ result: { value: body.params[0].map(() => fakeAccount) } }), { status: 200 })
+    }
+    return { calls, fetchImpl }
+  }
+  const fallback = FALLBACK_RPCS[0].url
+  {
+    const { calls, fetchImpl } = make(new Set())
+    const solana = createSolana({ fetchImpl, env: {} })
+    const out = await solana.mints(mintList)
+    check('the public endpoint reads 25 mints in one call', calls.length === 1 && calls[0].url === PUBLIC_RPC && out.size === 25 && solana.last_endpoint === 'solana-public')
+  }
+  {
+    const { calls, fetchImpl } = make(new Set([PUBLIC_RPC]))
+    const solana = createSolana({ fetchImpl, env: {} })
+    const out = await solana.mints(mintList)
+    const viaFallback = calls.filter((c) => c.url === fallback)
+    check('a failing public endpoint moves to the fallback, in batches of 10', viaFallback.length === 3 && viaFallback.every((c) => c.n <= 10) && out.size === 25 && out.get('Mint24')?.decimals === 8 && solana.last_endpoint === 'publicnode', JSON.stringify(calls))
+  }
+  {
+    const { fetchImpl } = make(new Set([PUBLIC_RPC, fallback]))
+    let error = null
+    try { await createSolana({ fetchImpl, env: {} }).mints(mintList) } catch (e) { error = e }
+    check('when every endpoint fails the last error is thrown', error && /publicnode/.test(error.message), String(error?.message))
+  }
+  {
+    const keyedUrl = 'https://keyed.invalid/?api-key=SECRET123'
+    const { calls, fetchImpl } = make(new Set([keyedUrl]))
+    let error = null
+    try { await createSolana({ fetchImpl, env: { SOLANA_RPC_URL: keyedUrl, SOLANA_RPC_FALLBACK: 'off' } }).mints(mintList) } catch (e) { error = e }
+    check('a configured endpoint goes first, fallback can be switched off', calls.length === 1 && calls[0].url === keyedUrl && error)
+    check('an error never carries the configured URL or its key', error && !error.message.includes('SECRET123') && !error.message.includes('keyed.invalid'), error?.message)
+  }
 }
 
 console.log(`\n${passed} passed, ${failed} failed`)

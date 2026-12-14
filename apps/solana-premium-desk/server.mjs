@@ -11,6 +11,7 @@
 // Environment (see .env.example; nothing here is ever printed):
 //   COINGECKO_API_KEY_HACKATHON or COINGECKO_API_KEY, COINGECKO_PLAN (pro|demo)  CoinGecko access; none = keyless
 //   SOLANA_RPC_URL     a Solana RPC (default: the public mainnet endpoint)
+//   SOLANA_RPC_FALLBACK  off: no free public fallback when that RPC fails (default: PublicNode, 10 accounts a call)
 //   PORT               default 8787;  HOST default 127.0.0.1
 //   DESK_MAX_TOKENS    tokens on the board (default 60 with a key, 12 without)
 //   DESK_REFRESH_MS    refresh period (default 5 min with a key, 20 min without)

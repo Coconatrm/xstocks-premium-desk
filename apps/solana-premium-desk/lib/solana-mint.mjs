@@ -8,10 +8,13 @@
 //   pausableConfig        the issuer can pause every transfer; a paused mint cannot be sold whatever its pool says.
 //   permanentDelegate     the issuer can move tokens out of any account (shown as a disclosure, not as a fault).
 //
-// Read through getMultipleAccounts with jsonParsed encoding, 100 mints a call. SOLANA_RPC_URL replaces the public
-// endpoint (a keyed provider); the URL is never logged.
+// Read through getMultipleAccounts with jsonParsed encoding. SOLANA_RPC_URL replaces the public endpoint (a keyed
+// provider); the URL is never logged. When the first endpoint fails, the read moves to the next free public one, each
+// asked in batches it accepts (checked from the server 14.12: the Solana Foundation endpoint takes 100 accounts a call,
+// PublicNode 10; Ankr, dRPC, OnFinality and Blast now want a key or refuse). SOLANA_RPC_FALLBACK=off keeps one endpoint.
 
 export const PUBLIC_RPC = 'https://api.mainnet-beta.solana.com'
+export const FALLBACK_RPCS = Object.freeze([{ url: 'https://solana-rpc.publicnode.com', label: 'publicnode', batch: 10 }])
 const TIMEOUT_MS = 10_000
 const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : null }
 
@@ -42,26 +45,41 @@ export function mintFacts (value) {
 }
 
 export function createSolana ({ fetchImpl = fetch, env = process.env } = {}) {
-  const url = typeof env.SOLANA_RPC_URL === 'string' && env.SOLANA_RPC_URL.trim() ? env.SOLANA_RPC_URL.trim() : PUBLIC_RPC
-  const rpc = async (method, params, { signal } = {}) => {
+  const keyed = typeof env.SOLANA_RPC_URL === 'string' && env.SOLANA_RPC_URL.trim() ? env.SOLANA_RPC_URL.trim() : null
+  const endpoints = [
+    { url: keyed || PUBLIC_RPC, label: keyed ? 'configured' : 'solana-public', batch: 100 },
+    ...(env.SOLANA_RPC_FALLBACK === 'off' ? [] : FALLBACK_RPCS),
+  ]
+  const call = async (endpoint, method, params, { signal } = {}) => {
     const requestSignal = signal ? AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]) : AbortSignal.timeout(TIMEOUT_MS)
-    const r = await fetchImpl(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: requestSignal })
-    if (!r.ok) throw new Error(`solana rpc answered ${r.status}`)
+    const r = await fetchImpl(endpoint.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: requestSignal })
+    if (!r.ok) throw new Error(`solana rpc (${endpoint.label}) answered ${r.status}`)
     const j = await r.json()
-    if (j.error) throw new Error(`solana rpc: ${String(j.error.message || j.error.code).slice(0, 120)}`)
+    if (j.error) throw new Error(`solana rpc (${endpoint.label}): ${String(j.error.message || j.error.code).slice(0, 120)}`)
     return j.result
   }
-  return {
-    rpc,
+  // Each endpoint in turn; the error of the last one is thrown when none answers. The caller's own abort stops the walk.
+  async function eachEndpoint (work, signal) {
+    let lastError = null
+    for (const endpoint of endpoints) {
+      if (signal?.aborted) break
+      try { const value = await work(endpoint); api.last_endpoint = endpoint.label; return value } catch (e) { lastError = e }
+    }
+    throw lastError || new Error('solana rpc: aborted')
+  }
+  const api = {
+    last_endpoint: null,
+    rpc: (method, params, options = {}) => eachEndpoint((endpoint) => call(endpoint, method, params, options), options.signal),
     /** Map mint -> facts (null for a mint the chain does not know). */
-    async mints (mints, options) {
+    mints: (mints, options = {}) => eachEndpoint(async (endpoint) => {
       const out = new Map()
-      for (let i = 0; i < mints.length; i += 100) {
-        const chunk = mints.slice(i, i + 100)
-        const res = await rpc('getMultipleAccounts', [chunk, { encoding: 'jsonParsed' }], options)
+      for (let i = 0; i < mints.length; i += endpoint.batch) {
+        const chunk = mints.slice(i, i + endpoint.batch)
+        const res = await call(endpoint, 'getMultipleAccounts', [chunk, { encoding: 'jsonParsed' }], options)
         chunk.forEach((m, k) => out.set(m, mintFacts(res?.value?.[k])))
       }
       return out
-    },
+    }, options.signal),
   }
+  return api
 }

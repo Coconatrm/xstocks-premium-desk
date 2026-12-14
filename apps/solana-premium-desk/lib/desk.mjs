@@ -81,7 +81,7 @@ export function createDesk ({ cg, solana, reference, fetchImpl = fetch, now = ()
     }
     if (!rpcError) {
       lastFacts = facts; lastFactsAt = now()
-      sources.solana_rpc = { ok: true }
+      sources.solana_rpc = { ok: true, endpoint: solana.last_endpoint ?? null }
     } else if (lastFacts && now() - lastFactsAt <= FACTS_CARRY_MS) {
       facts = lastFacts
       sources.solana_rpc = { ok: false, error: rpcError, carried: true, facts_age_s: Math.round((now() - lastFactsAt) / 1000) }
