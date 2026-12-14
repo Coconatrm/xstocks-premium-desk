@@ -70,6 +70,36 @@ try {
   const fresh = await desk.refresh()
   check('the first successful refresh replaces restored state', fresh.restored === false && fresh.stale === false && fresh.refreshed_at === new Date(nowMs).toISOString())
 
+  console.log('solana rpc failure')
+  let rpcCalls = 0, rpcFails = false
+  const flaky = createDesk({
+    now: () => nowMs,
+    fetchImpl: async () => new Response(JSON.stringify(issuerBody), { status: 200 }),
+    cg: {
+      plan: 'test',
+      async coins(route) {
+        if (route.startsWith('/coins/list')) return { ok: true, body: [{ id: 'test-stock', platforms: { solana: mint } }] }
+        return { ok: true, body: [{ id: 'test-stock', symbol: 'tstx', name: 'Test Stock', current_price: 100, market_cap: 1, last_updated: new Date(nowMs).toISOString() }] }
+      },
+      async onchain() { return { ok: true, body: { data: [] } } }
+    },
+    solana: { async mints() { rpcCalls++; if (rpcFails) throw new Error('timeout'); return new Map([[mint, { decimals: 6, multiplier: 1, next_multiplier: null, next_multiplier_at: null, paused: false, permanent_delegate: null }]]) } },
+    reference: {
+      async share() { return { price: 100, as_of: nowMs / 1000, source: 'test' } },
+      async multiplier() { return { value: 1, pending: null, reason: null } }
+    }
+  })
+  rpcFails = true
+  const none = await flaky.refresh()
+  check('the rpc is tried twice before giving up', rpcCalls === 2, String(rpcCalls))
+  check('with no earlier facts a failure is reported, not carried', none.sources.solana_rpc.ok === false && !none.sources.solana_rpc.carried)
+  rpcFails = false
+  const good = await flaky.refresh()
+  check('a good read is ok', good.sources.solana_rpc.ok === true && !good.rows[0].flags.some((f) => f.code === 'mint_unknown'))
+  rpcFails = true
+  const carried = await flaky.refresh()
+  check('a failed read carries the last mint facts and says so', carried.sources.solana_rpc.carried === true && carried.sources.solana_rpc.facts_age_s === 0 && !carried.rows[0].flags.some((f) => f.code === 'mint_unknown'), JSON.stringify(carried.sources.solana_rpc))
+
   console.log('restored quote refusal')
   const quote = createQuoteService({ desk: { board: () => ({ ...saved, restored: true }) }, jupiter: { async quote() { throw new Error('must not run') } } })
   const refused = await quote({ mint, side: 'buy', sizeUsd: 100 })

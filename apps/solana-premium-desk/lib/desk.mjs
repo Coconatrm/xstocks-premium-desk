@@ -36,9 +36,15 @@ export function joinUniverse (markets, coinsList) {
   return out.sort((a, b) => b.market_cap - a.market_cap)
 }
 
+const FACTS_CARRY_MS = 6 * 60 * 60e3
+
 export function createDesk ({ cg, solana, reference, fetchImpl = fetch, now = () => Date.now(), maxTokens = 40, log = () => {}, initialBoard = null }) {
   let official = null, officialAt = 0, officialError = null
   let coinsList = null, coinsListAt = 0
+  // The last mint facts read on chain. Mint state (decimals, multiplier, pause, delegate) changes rarely, so when the
+  // RPC fails a build uses these for up to FACTS_CARRY_MS and says so in sources, instead of dropping every premium
+  // (audit 14.12: one public-RPC timeout left all 60 rows without a premium for a whole refresh).
+  let lastFacts = null, lastFactsAt = 0
   let board = initialBoard
   let refreshFlight = null
   const lookalikeCache = new Map()
@@ -69,7 +75,21 @@ export function createDesk ({ cg, solana, reference, fetchImpl = fetch, now = ()
 
     const universe = joinUniverse(mk.body, coinsList).slice(0, maxTokens)
     let facts = new Map()
-    try { facts = await solana.mints(universe.map((u) => u.mint)); sources.solana_rpc = { ok: true } } catch (e) { sources.solana_rpc = { ok: false, error: String(e.message || e) } }
+    let rpcError = null
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try { facts = await solana.mints(universe.map((u) => u.mint)); rpcError = null; break } catch (e) { rpcError = String(e.message || e) }
+    }
+    if (!rpcError) {
+      lastFacts = facts; lastFactsAt = now()
+      sources.solana_rpc = { ok: true }
+    } else if (lastFacts && now() - lastFactsAt <= FACTS_CARRY_MS) {
+      facts = lastFacts
+      sources.solana_rpc = { ok: false, error: rpcError, carried: true, facts_age_s: Math.round((now() - lastFactsAt) / 1000) }
+      log(`solana rpc failed twice, mint facts carried from ${sources.solana_rpc.facts_age_s} s ago`)
+    } else {
+      sources.solana_rpc = { ok: false, error: rpcError }
+      log('solana rpc failed twice and no earlier mint facts: rows have no premium')
+    }
 
     const nowMs = now()
     const session = usEquitySession(nowMs)

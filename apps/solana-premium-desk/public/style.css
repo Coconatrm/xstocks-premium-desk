@@ -166,6 +166,10 @@ tbody tr:last-child td { border-bottom: 0; }
   .meta { width: 100%; margin-left: 0; }.table-wrap { overflow: visible; border: 0; background: transparent; box-shadow: none; } table, tbody { display: block; } thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   tbody { display: grid; gap: 10px; } tbody tr { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; padding: 13px; border: 1px solid var(--border); border-left: 5px solid var(--accent); background: var(--surface); } tbody td { display: block; min-width: 0; padding: 0; border: 0; text-align: left; } tbody td::before { display: block; content: attr(data-label); color: var(--muted-text); font-size: 10px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
   tbody td:first-child, tbody td:last-child { grid-column: 1 / -1; } .premium-cell { padding: 5px 8px; border-radius: 7px; } .flag-legend { margin-top: 8px; }.detail { padding: 18px 14px; }.detail .mini { display: block; min-width: 0; overflow-x: auto; }
+  /* The panel's tables stay tables on a phone, scrolling sideways with their headers, instead of becoming the board's cards. */
+  .detail .mini thead { position: static; width: auto; height: auto; overflow: visible; clip: auto; display: table-header-group; }
+  .detail .mini tbody { display: table-row-group; } .detail .mini tr { display: table-row; padding: 0; border: 0; background: none; }
+  .detail .mini th, .detail .mini td { display: table-cell; padding: 4px 8px; white-space: nowrap; } .detail .mini td::before { content: none; }
 }
 
 /* The headline of the day and the backtest's one-line verdict. */
