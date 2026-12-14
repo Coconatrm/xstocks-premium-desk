@@ -12,7 +12,7 @@ import { categoryMarkets, coinsListWithPlatforms, tokenPools, searchPools, ATTRI
 import { poolRows, mintOf } from './pools.mjs'
 import { fetchOfficialList } from './backed.mjs'
 import { usEquitySession, nextSessionOpen } from './session.mjs'
-import { evaluate } from './premium.mjs'
+import { evaluate, MIN_POOL_LIQUIDITY_USD } from './premium.mjs'
 
 export const CATEGORY = 'xstocks-ecosystem'
 export const US_MICS = new Set(['XNYS', 'XNAS', 'ARCX', 'BATS', 'XASE'])
@@ -37,6 +37,10 @@ export function joinUniverse (markets, coinsList) {
 }
 
 const FACTS_CARRY_MS = 6 * 60 * 60e3
+// CoinGecko credits (14.12): the pools read is one call per token per build, the bulk of the desk's spend. A token
+// whose last read found no pool holding MIN_POOL_LIQUIDITY_USD sets no premium on this board, so its pools are read
+// again every THIN_POOLS_TTL_MS instead of every build; a token that gains a deep pool shows it within that time.
+export const THIN_POOLS_TTL_MS = 30 * 60e3
 
 export function createDesk ({ cg, solana, reference, fetchImpl = fetch, now = () => Date.now(), maxTokens = 40, log = () => {}, initialBoard = null }) {
   let official = null, officialAt = 0, officialError = null
@@ -48,6 +52,7 @@ export function createDesk ({ cg, solana, reference, fetchImpl = fetch, now = ()
   let board = initialBoard
   let refreshFlight = null
   const lookalikeCache = new Map()
+  const poolsRead = new Map() // mint -> { at, pr }: the last pools answer, reused only for a token with no deep pool
 
   async function officialList () {
     if (official && now() - officialAt < LIST_TTL_MS) return official
@@ -97,10 +102,17 @@ export function createDesk ({ cg, solana, reference, fetchImpl = fetch, now = ()
     const session = sessionNow.session === 'closed' ? { ...sessionNow, next_open_ms: nextSessionOpen(nowMs) } : sessionNow
     // Rows are built BUILD_CONCURRENCY at a time (audit 14.12: one by one took 70-131 s for 60 tokens, so the share
     // prices at the start of a build were minutes old by its end). The order of the board stays the universe's order.
+    let poolsFetched = 0, poolsReused = 0
     const buildRow = async (u) => {
       const issuer = list?.get(u.mint) || null
       const ticker = issuer?.ticker || null
-      const pr = await tokenPools(cg, u.mint)
+      const last = poolsRead.get(u.mint)
+      const lastThin = last && last.pr.ok && !poolRows(last.pr.body, u.mint).some((p) => (p.liquidity_usd || 0) >= MIN_POOL_LIQUIDITY_USD)
+      let pr, poolsAt
+      if (lastThin && now() - last.at < THIN_POOLS_TTL_MS) { pr = last.pr; poolsAt = last.at; poolsReused++ } else {
+        pr = await tokenPools(cg, u.mint); poolsAt = now(); poolsFetched++
+        if (pr.ok) poolsRead.set(u.mint, { at: poolsAt, pr }); else poolsRead.delete(u.mint)
+      }
       const pools = pr.ok ? poolRows(pr.body, u.mint) : []
       const [ref, mult] = ticker ? await Promise.all([reference.share(ticker), reference.multiplier(issuer.symbol)]) : [{ price: null, reason: 'not_on_issuer_list' }, null]
       const row = evaluate({
@@ -112,6 +124,7 @@ export function createDesk ({ cg, solana, reference, fetchImpl = fetch, now = ()
         issuerMultiplier: mult, nowMs,
       })
       row.decimals = facts.get(u.mint)?.decimals ?? null
+      row.pools_read_at = new Date(poolsAt).toISOString()
       row.name = u.name
       row.coingecko = { id: u.coingecko_id, price_usd: u.cg_price, updated: u.cg_updated, market_cap: u.market_cap }
       row.reference_reason = ref.price != null ? null : ref.reason
@@ -126,6 +139,7 @@ export function createDesk ({ cg, solana, reference, fetchImpl = fetch, now = ()
     await Promise.all(Array.from({ length: Math.min(BUILD_CONCURRENCY, universe.length) }, async () => {
       while (next < universe.length) { const i = next++; rows[i] = await buildRow(universe[i]) }
     }))
+    sources.pools = { fetched: poolsFetched, reused: poolsReused, reuse_ttl_s: THIN_POOLS_TTL_MS / 1000 }
     board = {
       // Stamped at the START of the build, when the session was read and the first prices fetched: the board is never
       // presented as fresher than its oldest number (audit 14.12: a board built 09:28-09:31 ET said "pre" after the open).

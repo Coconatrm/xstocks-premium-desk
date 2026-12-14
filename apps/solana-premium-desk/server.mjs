@@ -17,6 +17,7 @@
 //   PORT               default 8787;  HOST default 127.0.0.1
 //   DESK_MAX_TOKENS    tokens on the board (default 60 with a key, 12 without)
 //   DESK_REFRESH_MS    refresh period (default 5 min with a key, 20 min without)
+//   DESK_CLOSED_REFRESH_MS  refresh period while US equities are closed (default 15 min with a key): no share price moves
 //   DESK_DATA_DIR      where the last issuer quotes are kept for the weekend carry (default ./data)
 
 import http from 'node:http'
@@ -28,6 +29,7 @@ import { createSolana } from './lib/solana-mint.mjs'
 import { createReference } from './lib/reference.mjs'
 import { lastSessionClose } from './lib/history.mjs'
 import { createDesk } from './lib/desk.mjs'
+import { usEquitySession } from './lib/session.mjs'
 import { createBacktester } from './lib/backtest-run.mjs'
 import { createTrail } from './lib/trail.mjs'
 import { PRICE_BASIS } from './lib/premium.mjs'
@@ -299,6 +301,10 @@ export function startServer (options = {}) {
   const keyed = cg.plan !== 'public'
   const maxTokens = Number(env.DESK_MAX_TOKENS) || (keyed ? 60 : 12)
   const refreshMs = Number(env.DESK_REFRESH_MS) || (keyed ? 5 * 60e3 : 20 * 60e3)
+  // Overnight and at weekends the share side of every premium is a held last close, so a build every refreshMs spends
+  // CoinGecko credits on a board that barely moves; the tick still runs every refreshMs and skips until this has passed.
+  const closedRefreshMs = Math.max(refreshMs, Number(env.DESK_CLOSED_REFRESH_MS) || (keyed ? 15 * 60e3 : 20 * 60e3))
+  let lastBuildAt = 0
   const dataDir = env.DESK_DATA_DIR || path.join(HERE, 'data')
   fs.mkdirSync(dataDir, { recursive: true })
   const quotesFile = path.join(dataDir, 'last-quotes.json')
@@ -314,7 +320,9 @@ export function startServer (options = {}) {
   let running = false
   async function tick () {
     if (running) return
+    if (lastBuildAt && usEquitySession(Date.now()).session === 'closed' && Date.now() - lastBuildAt < closedRefreshMs - 5e3) return
     running = true
+    lastBuildAt = Date.now()
     try {
       const refreshed = await desk.refresh()
       if (refreshed && Array.isArray(refreshed.rows) && refreshed.stale !== true && refreshed.restored !== true) saveBoardFile({ boardFile, board: refreshed })
