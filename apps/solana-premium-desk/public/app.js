@@ -185,7 +185,8 @@ function drawBoard () {
 // whose detail shows the same premium read the obvious ways next to the desk's.
 let trapsKey = null
 let trapsOpen = false
-const TRAPS_SHOWN = 4
+// Four tiles keep the board in view on a desktop; on a phone two do.
+const TRAPS_SHOWN = window.matchMedia('(max-width: 720px)').matches ? 2 : 4
 $('#traps .traps-more').addEventListener('click', () => {
   trapsOpen = true
   for (const t of document.querySelectorAll('#traps .trap')) t.hidden = false
@@ -209,7 +210,7 @@ function drawTraps (b) {
     if (grid.children.length >= TRAPS_SHOWN && !trapsOpen) tile.hidden = true
     grid.append(tile)
   }
-  // Four tiles keep the board in view; the rest are one click away.
+  // The rest are one click away.
   const more = box.querySelector('.traps-more')
   const rest = traps.length - TRAPS_SHOWN
   more.hidden = rest <= 0 || trapsOpen
