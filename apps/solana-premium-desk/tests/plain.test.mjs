@@ -73,5 +73,7 @@ check('ladder: holds then gone', P.ladderVerdict(-1.2, [{ size: 1000, left: -0.8
 check('ladder: gone at the first size', /gone even at \$1,000/.test(P.ladderVerdict(-1, [{ size: 1000, left: 0.1 }])))
 check('ladder: holds at every size', /holds at every size quoted, up to \$100,000/.test(P.ladderVerdict(0.9, [{ size: 1000, left: 0.8 }, { size: 100000, left: 0.1 }])))
 check('ladder: no premium, no sentence', P.ladderVerdict(null, [{ size: 1000, left: 1 }]) === null)
+const appSrc = fs.readFileSync(fileURLToPath(new URL('../public/app.js', import.meta.url)), 'utf8')
+check('page code never assigns dataset as a whole (it is read-only: the headline card crashed on 14.12)', !/dataset\s*:/.test(appSrc) && !/\.dataset\s*=[^=]/.test(appSrc))
 console.log(`plain: ${passed} passed, ${failed} failed`)
 if (failed) process.exit(1)

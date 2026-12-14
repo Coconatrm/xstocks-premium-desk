@@ -464,10 +464,16 @@ async function drawHeadline (b) {
     headlineCell('Pool vs share', h.board, 'prem ' + sign(h.board_sign)),
     arrow,
     headlineCell(`Real ${h.size} Jupiter ${h.side}`, h.after, 'prem ' + sign(h.after_sign)),
-    Object.assign(el('span', 'headline-chip ' + (h.survives ? 'holds' : 'gone'), h.survives ? 'gap holds' : 'gap is gone'), { tabIndex: 0, dataset: { tip: h.survives ? 'A real trade still gets the gap after its costs.' : 'A real trade costs more than the gap is worth.' } }))
+    gapChip(h.survives))
   box.setAttribute('aria-label', window.DeskPlain.headlineText(row, q))
   box.className = 'headline'
   box.hidden = false
+}
+function gapChip (survives) {
+  const c = el('span', 'headline-chip ' + (survives ? 'holds' : 'gone'), survives ? 'gap holds' : 'gap is gone')
+  c.tabIndex = 0
+  c.dataset.tip = survives ? 'A real trade still gets the gap after its costs.' : 'A real trade costs more than the gap is worth.'
+  return c
 }
 function headlineCell (label, value, cls) {
   const c = el('div', 'headline-cell')
