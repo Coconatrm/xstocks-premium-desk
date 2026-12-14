@@ -139,7 +139,14 @@ code { padding: 2px 6px; border: 1px solid var(--border); background: var(--surf
 /* The bar runs exactly from the top of the title to the bottom of the line under it. */
 .brand { display: flex; align-items: stretch; gap: 13px; min-width: 0; }
 .brand h1 { line-height: 1.1; }
-.mark { width: 12px; flex: none; align-self: stretch; background: var(--fill); }
+/* The logo, one per theme: on the light theme's navy header the orange-and-cream mark, on the dark theme's cream header
+   the orange-and-navy one, the soft one on linen. A system choice follows the same rule. */
+:root { --logo: url(/logo-light.png); }
+@media (prefers-color-scheme: dark) { :root { --logo: url(/logo-dark.png); } }
+html[data-theme="light"] { --logo: url(/logo-light.png); }
+html[data-theme="dark"] { --logo: url(/logo-dark.png); }
+html[data-theme="linen"] { --logo: url(/logo-linen.png); }
+.mark { width: 52px; height: 52px; flex: none; align-self: center; background: var(--logo) center / contain no-repeat; }
 h1 { margin: 0; font-size: 24px; font-weight: 900; letter-spacing: -.045em; }
 .sub { max-width: 780px; margin: 3px 0 0; color: var(--background); }
 .header-tools { display: flex; align-items: center; gap: 10px; flex: none; }
@@ -199,7 +206,7 @@ tbody tr:last-child td { border-bottom: 0; }
 .foot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 17px 36px 28px; border-top: 1px solid var(--border); color: var(--muted-text); font-size: 12px; }
 
 @media (max-width: 699px) {
-  .top { align-items: flex-start; flex-wrap: wrap; gap: 12px; }.brand { flex: 1 1 100%; }.top, main, .tabs, .foot, .status-line { padding-left: 14px; padding-right: 14px; }.brand { align-items: flex-start; }.mark { width: 30px; height: 30px; }.header-tools { width: 100%; justify-content: flex-end; }.status-line { align-items: flex-start; }.board-age { margin-left: 0; }
+  .top { align-items: flex-start; flex-wrap: wrap; gap: 12px; }.brand { flex: 1 1 100%; }.top, main, .tabs, .foot, .status-line { padding-left: 14px; padding-right: 14px; }.brand { align-items: flex-start; }.mark { width: 38px; height: 38px; }.header-tools { width: 100%; justify-content: flex-end; }.status-line { align-items: flex-start; }.board-age { margin-left: 0; }
   .meta { width: 100%; margin-left: 0; }.table-wrap { overflow: visible; border: 0; background: transparent; box-shadow: none; } table, tbody { display: block; } thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   tbody { display: grid; gap: 10px; } tbody tr { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; padding: 13px; border: 1px solid var(--border); border-left: 5px solid var(--accent); background: var(--surface); } tbody td { display: block; min-width: 0; padding: 0; border: 0; text-align: left; } tbody td::before { display: block; content: attr(data-label); color: var(--muted-text); font-size: 10px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
   tbody td:first-child, tbody td:last-child { grid-column: 1 / -1; } .premium-cell { padding: 5px 8px; border-radius: 7px; } .flag-legend { margin-top: 8px; }.detail { padding: 18px 14px; }.detail .mini { display: block; min-width: 0; overflow-x: auto; }
