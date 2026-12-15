@@ -139,7 +139,7 @@ function drawBoard () {
     const sh = el('td', 'num'); sh.dataset.label = 'Share x multiplier'
     if (r.reference) {
       sh.append(document.createTextNode(r.multiplier == null ? 'n/a' : usd(r.reference.price * r.multiplier)))
-      sh.append(el('span', 'age', `${r.multiplier == null ? 'n/a' : 'x' + r.multiplier.toFixed(4)}, ${r.reference.carried ? 'last close, ' : ''}quote ${ago(r.reference.age_s)} at refresh`))
+      sh.append(el('span', 'age', `${r.multiplier == null ? 'n/a' : 'x' + r.multiplier.toFixed(4)}, ${r.reference.carried ? 'last close, ' : ''}${r.reference.age_s != null && r.reference.age_s < 60 ? 'share price fresh at refresh' : 'share price ' + (ago(r.reference.age_s) || 'age n/a').replace(' ago', ' old') + ' at refresh'}`))
     } else sh.textContent = 'n/a'
     const pr = el('td', 'num premium-cell'); pr.dataset.label = 'Premium'
     const p = r.headline?.premium_pct
