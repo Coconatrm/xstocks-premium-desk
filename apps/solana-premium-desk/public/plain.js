@@ -28,7 +28,8 @@
     quote_timeout: () => 'Jupiter did not answer in time. Try again.',
     quote_failed: () => 'Jupiter could not quote this trade right now. Try again.',
     board_price_unavailable: () => 'A price this quote needs is missing on the board right now.',
-    bad_execution_price: () => 'Jupiter returned a price that cannot be used. Try again.'
+    bad_execution_price: () => 'Jupiter returned a price that cannot be used. Try again.',
+    http_400: () => 'Jupiter would not quote this size: too large for these pools. Try a smaller size.'
   }
   function errorText (code, retryAfterS) {
     const make = ERRORS[code]

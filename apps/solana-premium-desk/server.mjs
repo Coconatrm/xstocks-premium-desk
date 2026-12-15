@@ -236,7 +236,10 @@ export function createHttpServer ({ desk, backtester, trail = null, cg, jupiter,
       } catch {
         return send(res, 400, { error: 'bad_request_target' })
       }
-      if (req.method !== 'GET') return send(res, 405, { error: 'method_not_allowed' })
+      // HEAD of a page answers like GET without a body (Node drops it), so an uptime monitor sees the site up. Not on the
+      // API: a HEAD there would still spend a Jupiter quote.
+      const isHead = req.method === 'HEAD' && !url.pathname.startsWith('/api/')
+      if (req.method !== 'GET' && !isHead) return send(res, 405, { error: 'method_not_allowed' }, 'application/json; charset=utf-8', { allow: url.pathname.startsWith('/api/') ? 'GET' : 'GET, HEAD' })
       if (url.pathname === '/api/board') {
         const current = desk.board()
         // A restored board ages while it waits for a fresh build: staleness is judged when it is read.

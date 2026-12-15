@@ -270,7 +270,7 @@ function openDetail (r) {
     const head = el('tr')
     head.append(el('th', null, 'Reading'), el('th', 'num', 'Premium'), el('th', null, 'Why it misleads'))
     const own = el('tr', 'naive-desk')
-    own.append(el('td', null, 'This desk: active deep pool vs share x multiplier'), el('td', 'num', pct(naive.desk)), el('td', null, 'The price an order gets now, against what the token is worth.'))
+    own.append(el('td', null, 'This desk: active deep pool vs share x multiplier'), el('td', 'num', pct(naive.desk)), el('td', null, 'The pool\'s own last price against what the token is worth. Cost to trade now below is what an order gets.'))
     const tb = el('tbody')
     tb.append(own)
     for (const x of naive.readings) {
@@ -357,7 +357,7 @@ function openDetail (r) {
   const ladderBtn = el('button', 'btn', 'Quote 4 sizes')
   ladderBtn.addEventListener('click', async () => {
     ladderBtn.disabled = true
-    const sizes = [1000, 10000, 50000, 100000]
+    const sizes = [1000, 5000, 10000, 50000]
     const steps = []
     const table = el('table', 'mini ladder')
     const head = el('thead'); const htr = el('tr')
